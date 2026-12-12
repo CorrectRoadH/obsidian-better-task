@@ -22,6 +22,7 @@
  *
  * US-109q (Tab 溢出「更多」) is unrelated to filtering — kept verbatim.
  */
+import { readFile } from "node:fs/promises";
 import { browser, expect, $ } from "@wdio/globals";
 import { obsidianPage } from "wdio-obsidian-service";
 
@@ -366,5 +367,48 @@ describe("US-109x/z2 area filter model", function () {
       async () => !(await $('.bt-overflow-tabs-menu').isExisting()),
       { timeout: 2000 },
     );
+  });
+
+  // @use-case docs/feature/task-board/use-case/customize.md#upgrade
+  it("US-602a: upgrade a saved 1.5.2 query and keep CLI results after a masonry edit and reload", async () => {
+    await browser.reloadObsidian({ vault: VAULT });
+    const settings = JSON.parse(await readFile("test/fixtures/upgrades/1.5.2.json", "utf8"));
+    await writeAndWait("Tasks/Inbox.md", [
+      "- [ ] upgrade Charlie #work", "- [ ] upgrade Bravo #work",
+      "- [ ] upgrade Alpha #work", "- [ ] upgrade Aardvark #personal",
+    ].join("\n"));
+    await browser.executeObsidian(async ({ app }, data) => {
+      const plugin = (app as any).plugins.plugins["task-center"];
+      await plugin.saveData(data);
+      await plugin.loadSettings();
+      await plugin.cache.invalidateFile("Tasks/Inbox.md");
+    }, settings);
+    const readQuery = () => browser.executeObsidian(async ({ app }) => {
+      const plugin = (app as any).plugins.plugins["task-center"];
+      const id = "sv-planning";
+      const dsl = JSON.parse(plugin.cliQueryShow({ id }));
+      const run = JSON.parse(await plugin.cliQueryRun({ id, format: "json" }));
+      return { dsl, areas: run.areas, migration: plugin.migratedLegacyCount };
+    });
+    const before = await readQuery();
+    const expected = settings.queryPresets.find((p: any) => p.id === "sv-planning");
+    expect(before.migration).toBe(0);
+    expect(before.dsl).toEqual(expected);
+    expect(before.areas[0].model.tasks.map((t: any) => t.line)).toEqual([3, 2]);
+    Object.assign(expected.view.layout.children[0], { layout: "masonry", minColumnWidth: 210, gap: 8 });
+    await browser.executeObsidian(async ({ app }, preset) => {
+      const plugin = (app as any).plugins.plugins["task-center"];
+      await plugin.cliQueryUpdate({ id: preset.id, dsl: JSON.stringify(preset) });
+    }, expected);
+    await obsidianPage.disablePlugin("task-center");
+    await obsidianPage.enablePlugin("task-center");
+    await forFlush();
+    const after = await readQuery();
+    expect(after.dsl).toEqual(expected);
+    expect(after.areas).toEqual(before.areas);
+    expect(after.migration).toBe(0);
+    await browser.executeObsidianCommand("task-center:open");
+    await $('[data-query-tab-id="sv-planning"]').click();
+    await $('.bt-list-grid[data-grid-layout="masonry"] > .bt-card').waitForExist();
   });
 });

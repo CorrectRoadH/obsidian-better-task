@@ -1,0 +1,294 @@
+{
+  "queryPresets": [
+    {
+      "id": "preset-week",
+      "name": "My week",
+      "builtin": true,
+      "hidden": false,
+      "view": {
+        "layout": {
+          "dir": "col",
+          "children": [
+            {
+              "type": "week",
+              "when": {
+                "status": [
+                  "todo"
+                ]
+              }
+            },
+            {
+              "dir": "row",
+              "children": [
+                {
+                  "type": "grid",
+                  "id": "unscheduled-tray",
+                  "title": "Unscheduled",
+                  "when": {
+                    "time": {
+                      "scheduled": "unscheduled"
+                    },
+                    "status": [
+                      "todo"
+                    ]
+                  },
+                  "onDrop": {
+                    "clearScheduled": true
+                  }
+                },
+                {
+                  "type": "drop",
+                  "title": "Drop",
+                  "onDrop": {
+                    "setStatus": "dropped"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sv-planning",
+      "name": "计划",
+      "builtin": false,
+      "hidden": false,
+      "view": {
+        "layout": {
+          "dir": "row",
+          "children": [
+            {
+              "type": "grid",
+              "title": "Release",
+              "weight": 2,
+              "when": {
+                "search": "upgrade",
+                "status": [
+                  "todo"
+                ],
+                "tags": {
+                  "expr": "#work"
+                }
+              },
+              "orderBy": [
+                "title_asc",
+                "deadline_asc"
+              ],
+              "limit": 2,
+              "onDrop": {
+                "setScheduled": "tomorrow"
+              }
+            },
+            {
+              "type": "list",
+              "title": "Archive",
+              "weight": 1,
+              "when": {
+                "status": [
+                  "done"
+                ]
+              },
+              "orderBy": [
+                "completed_desc"
+              ],
+              "onDrop": {
+                "setStatus": "done"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "preset-today",
+      "name": "Today",
+      "builtin": true,
+      "hidden": false,
+      "view": {
+        "layout": {
+          "dir": "col",
+          "children": [
+            {
+              "type": "list",
+              "id": "overdue",
+              "title": "Overdue",
+              "when": {
+                "status": [
+                  "todo"
+                ],
+                "time": {
+                  "deadline": "overdue"
+                }
+              },
+              "orderBy": [
+                "deadline_asc"
+              ],
+              "limit": 3
+            },
+            {
+              "type": "list",
+              "id": "today",
+              "title": "Today",
+              "when": {
+                "status": [
+                  "todo"
+                ],
+                "time": {
+                  "scheduled": "today"
+                }
+              },
+              "limit": 3
+            },
+            {
+              "type": "list",
+              "id": "unscheduled-rec",
+              "title": "Unscheduled",
+              "when": {
+                "status": [
+                  "todo"
+                ],
+                "time": {
+                  "scheduled": "unscheduled",
+                  "deadline": "unscheduled"
+                }
+              },
+              "orderBy": [
+                "created_desc"
+              ],
+              "limit": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "preset-month",
+      "name": "Month",
+      "builtin": true,
+      "hidden": false,
+      "view": {
+        "layout": {
+          "dir": "col",
+          "children": [
+            {
+              "type": "month",
+              "when": {
+                "status": [
+                  "todo"
+                ]
+              },
+              "firstDayOfWeek": "sunday",
+              "density": "compact"
+            },
+            {
+              "dir": "row",
+              "children": [
+                {
+                  "type": "grid",
+                  "id": "unscheduled-tray",
+                  "title": "Unscheduled",
+                  "when": {
+                    "time": {
+                      "scheduled": "unscheduled"
+                    },
+                    "status": [
+                      "todo"
+                    ]
+                  },
+                  "onDrop": {
+                    "clearScheduled": true
+                  }
+                },
+                {
+                  "type": "drop",
+                  "title": "Drop",
+                  "onDrop": {
+                    "setStatus": "dropped"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "preset-unscheduled",
+      "name": "Unscheduled",
+      "builtin": true,
+      "hidden": false,
+      "view": {
+        "layout": {
+          "dir": "col",
+          "children": [
+            {
+              "type": "list",
+              "when": {
+                "time": {
+                  "scheduled": "unscheduled"
+                },
+                "status": [
+                  "todo"
+                ]
+              },
+              "orderBy": [
+                "deadline_risk",
+                "created_desc"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "preset-completed",
+      "name": "Completed",
+      "builtin": true,
+      "hidden": true,
+      "view": {
+        "layout": {
+          "type": "list",
+          "orderBy": [
+            "completed_desc"
+          ],
+          "when": {
+            "status": [
+              "done"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "preset-todo",
+      "name": "TODO",
+      "builtin": true,
+      "hidden": false,
+      "view": {
+        "layout": {
+          "type": "list",
+          "when": {
+            "status": [
+              "todo"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "deletedBuiltinIds": [
+    "preset-dropped"
+  ],
+  "defaultSavedViewId": "sv-planning",
+  "defaultView": "week",
+  "openOnStartup": false,
+  "weekStartsOn": 0,
+  "stampCreated": true,
+  "taskFormatFlavor": "dataview",
+  "lastTab": null,
+  "lastSavedViewId": "preset-week",
+  "mobileLongPressMs": 620,
+  "mobileSwipeEnabled": true,
+  "mobileForceLayout": false
+}

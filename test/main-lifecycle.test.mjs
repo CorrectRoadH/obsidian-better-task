@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import esbuild from "esbuild";
 
 const compiledPath = "test/.compiled/main-lifecycle.bundle.js";
@@ -262,6 +262,68 @@ test("CLI write handlers rely on cache events instead of directly refreshing ope
   await plugin.cliDone({ ref: "Tasks/Inbox.md:L1" });
   assert.equal(refreshCalls, 0, "CLI writes should not force an immediate view render");
 });
+
+// @use-case docs/feature/task-board/use-case/customize.md#upgrade
+// Frozen release presets with synthetic user edits. Never derive the expected
+// layout from the current normalizer or current factory defaults.
+for (const version of ["1.5.0", "1.5.1", "1.5.2"]) {
+  test(`US-602a: ${version} → load → CLI → save → restart preserves saved settings`, async () => {
+    await compile();
+    const { default: Plugin } = await import(`../${compiledPath}?upgrade=${version}`);
+    const raw = readFileSync(`test/fixtures/upgrades/${version}.json`, "utf8");
+    let disk = raw;
+    let writes = 0;
+    async function boot() {
+      const plugin = new Plugin(makeAppWithExistingTaskCenterView());
+      plugin.loadData = async () => JSON.parse(disk);
+      plugin.saveData = async data => { writes++; disk = JSON.stringify(data); };
+      plugin.refreshOpenViews = async () => {};
+      await plugin.loadSettings();
+      assert.equal(plugin.migratedLegacyCount, 0);
+      return plugin;
+    }
+
+    const expected = JSON.parse(raw);
+    if (version !== "1.5.2") {
+      const month = expected.queryPresets.find(p => p.id === "preset-month").view.layout.children[0];
+      assert.equal(month.density, version === "1.5.0" ? "compact" : "cards");
+      delete month.density;
+    }
+    const plugin = await boot();
+    assert.equal(writes, 0);
+    assert.equal(disk, raw);
+    assert.deepEqual(plugin.settings, expected);
+    for (const preset of expected.queryPresets) {
+      const id = preset.id;
+      const dsl = plugin.cliQueryShow({ id });
+      assert.deepEqual(JSON.parse(dsl), preset);
+      await plugin.cliQueryUpdate({ id, dsl });
+    }
+    assert.equal(writes, 0, "reapplying the exported DSL is a no-op");
+    await plugin.saveSettings();
+    assert.deepEqual(JSON.parse(disk), expected);
+    const restarted = await boot();
+    assert.deepEqual(restarted.settings, expected);
+    assert.equal(writes, 1);
+
+    const id = "sv-planning";
+    const edited = expected.queryPresets.find(p => p.id === id);
+    const grid = edited.view.layout.children[0];
+    Object.assign(grid, { layout: "masonry", gap: 0, minColumnWidth: 216 });
+    await restarted.cliQueryUpdate({ id, dsl: JSON.stringify(edited) });
+    assert.equal(writes, 2);
+    assert.deepEqual(JSON.parse(disk), expected);
+    const final = await boot();
+    assert.deepEqual(JSON.parse(final.cliQueryShow({ id })), edited);
+    for (const invalid of [{ layout: "waterfall" }, { gap: -1 }, { minColumnWidth: 0 }]) {
+      const bad = structuredClone(edited);
+      Object.assign(bad.view.layout.children[0], invalid);
+      await assert.rejects(final.cliQueryUpdate({ id, dsl: JSON.stringify(bad) }), { code: "invalid_query" });
+    }
+    assert.equal(writes, 2);
+    assert.deepEqual(final.settings, expected);
+  });
+}
 
 test("loadSettings seeds built-in query tabs and migrates legacy defaultView/lastTab to saved-view ids", async () => {
   await compile();

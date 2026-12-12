@@ -1034,6 +1034,8 @@ CLI 是给 AI agent 和脚本用的主入口，和看板读写的是同一批任
 
 `US-602` 发版前必须通过 pre-flight gate：typecheck、lint、unit test、e2e。失败则不发版。
 
+`US-602a` 发版门禁用 1.5.0、1.5.1 和 1.5.2 的固定配置样本验证升级、保存、重载及 CLI 读写。保留视图顺序、隐藏和删除状态、默认与最近视图、筛选、排序、条数及拖入规则。按既有约定只忽略旧月历 density。
+
 `US-603` 每次发版同步更新 `versions.json`，声明插件版本需要的 Obsidian min version。
 
 `US-604` Release body 自动从 PR 标题和 closed issue 标题生成，按 conventional commit 前缀分组；维护者可手动覆写。

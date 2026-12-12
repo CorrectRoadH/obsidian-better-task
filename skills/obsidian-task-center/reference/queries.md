@@ -35,7 +35,7 @@ obsidian task-center:query-run  id=preset-today [view=list|week|month] [anchor=Y
 - **stack** — `{ "dir": "row" | "col", "children": [<node>, …], "weight"?: number }`。`col` ≈ VStack，`row` ≈ HStack；嵌套做二维布局（如四象限网格）。`children` 必须非空。
 - **area leaf** 之一（公共可选字段：`id` / `title` / `weight` / `onDrop`）：
   - `{ "type":"list", "when"?:Filters, "orderBy"?:[string], "limit"?:number, "emptyText"?:string }`（无内部分组；多段列表用 `col` 叠多个 list）
-  - `{ "type":"grid", …同 list… }` — 配置与投影同 `list`，卡片改为响应式多列网格（未排期托盘用）
+  - `{ "type":"grid", …同 list… }` — 沿用 list 过滤和排序。可选 `layout` 为 `regular` 或 `masonry`，`minColumnWidth` 是正整数像素（默认 240），`gap` 是非负整数像素（默认分别为 6、8）。省略时仅 `unscheduled-tray` 默认瀑布流。只改排版时先 query-show，再把完整预设交给 query-update，保留原有 when、orderBy、limit 和 onDrop。旧版不识别这三个新增字段。
   - `{ "type":"week" | "month", "when"?:Filters, "firstDayOfWeek"?:"monday"|"sunday" }`；week/month 的每个日期格本身就是改期放置目标
   - `{ "type":"drop", "onDrop":DropEffect, "title"?:string }` — 纯动作放弃区，无任务、无 `when`；必须有合法 `onDrop`，否则 CLI 报 `invalid_query` 并定位该字段。
 
@@ -63,7 +63,7 @@ obsidian task-center:query-run  id=preset-today [view=list|week|month] [anchor=Y
 
 表达式编辑遵守 US-109d4：点选标签时，`#a or #b` 追加 `#c` 生成 `(#a or #b) and #c`；末尾已有 `and` / `or` / `not` 时只补标签。非法表达式要定位字符，不可当作“无标签过滤”。GUI 保留先前有效条件，CLI 返回 `invalid_query`。
 
-今日出厂视图是竖排三个 list：未完成且截止逾期、未完成且排期今天、未完成且未排期且不逾期；每组上限 3。不要把单纯 `scheduled:unscheduled` 当成完整的未排期推荐条件。未排期推荐可用 `time:{scheduled:"unscheduled",deadline:"not-overdue"}`；按截止由近到远、无截止排后，再按创建时间。具体完整配置先用 `query-show` 核对，不按标题在客户端补过滤。（US-720b / US-109v）
+今日出厂视图是竖排三个 list：未完成且截止逾期、未完成且排期今天、未完成且未排期且不逾期；逾期和未排期推荐各限 3 条，今天排期默认不限条数，已保存的视图沿用原设置。不要把单纯 `scheduled:unscheduled` 当成完整的未排期推荐条件。未排期推荐可用 `time:{scheduled:"unscheduled",deadline:"not-overdue"}`；按截止由近到远、无截止排后，再按创建时间。具体完整配置先用 `query-show` 核对，不按标题在客户端补过滤。（US-720b / US-109v）
 
 `drop` 放弃区必填 `onDrop:{"setStatus":"dropped"}`。其它接收拖拽的任务区域可按语义使用互斥动作：`setStatus:"dropped"`、`setScheduled` 或 `clearScheduled:true`；未排期区用清空排期，周 / 月日期格隐式写入当日排期。
 

@@ -85,6 +85,18 @@ test("release workflow runs Obsidian e2e under Xvfb on ubuntu", async () => {
   assertLinuxObsidianE2eGate(workflow, "release.yml");
 });
 
+test("US-602a: CI and tag preflight both run saved settings compatibility checks", async () => {
+  const pkg = JSON.parse(await readFile("package.json", "utf8"));
+  assert.ok(pkg.scripts["test:unit"].split(/\s+/).includes("test/main-lifecycle.test.mjs"));
+  const release = await readWorkflow("release.yml");
+  const [preflight, publish] = release.split("\n  release:");
+  assert.match(publish, /^    needs: preflight$/m);
+  for (const gate of [await readWorkflow("ci.yml"), preflight]) {
+    assert.match(gate, /^        run: pnpm run test:unit$/m);
+    assert.doesNotMatch(gate, /libgdk-pixbuf2\.0-0/);
+  }
+});
+
 test("CI e2e gate runs the FULL spec suite, not a --spec whitelist", async () => {
   // Policy (2026-06-25): the gate runs every spec via the wdio.conf `specs`
   // glob. Flaky specs are FIXED, not quarantined out of the gate with a

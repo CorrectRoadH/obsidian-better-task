@@ -230,7 +230,11 @@ GUI 的标签 popover 有实时校验的表达式输入框与标签列表。追�
 
 ### 4.2 grid —— 卡片网格
 
-和 `list` 同字段、同过滤与排序，只是卡片以**响应式多列网格**排列。二维分类（四象限）用 `row` / `col` 嵌套多个带 `title` + `when` 的 grid 表达，**没有专门的 matrix 类型**：
+网格可选 `layout`（`regular` 规则网格或 `masonry` 瀑布流）、`minColumnWidth`（正整数，默认 240 像素）和 `gap`（非负整数，规则网格默认 6 像素，瀑布流默认 8 像素）。省略布局时，`id: "unscheduled-tray"` 使用瀑布流，其余使用规则网格。旧配置无需补字段。
+
+CLI 修改前先用 `query-show` 读取完整视图。只改目标 grid 的字段，再将完整配置传给 `query-update`，避免覆盖其他区域。`query-run` 仍按原过滤、排序和条数输出。旧版 CLI 不识别新增字段，降级前请备份。
+
+沿用 `list` 的过滤与排序，只是卡片以**响应式多列网格**排列。二维分类（四象限）用 `row` / `col` 嵌套多个带 `title` + `when` 的 grid 表达，**没有专门的 matrix 类型**：
 
 ![四象限 = row/col 嵌套 grid](../assets/dsl/quadrant.png)
 

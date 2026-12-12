@@ -230,7 +230,11 @@ The most common component: `when` selects a column of task cards. When a parent 
 
 ### 4.2 grid: card grid
 
-Same fields, filtering and sorting as `list`, but cards are laid out in a **responsive multi-column grid**. Two-dimensional categorization (four quadrants) is expressed by nesting several grids with a `title` + `when` inside `row` / `col`; **there is no dedicated matrix type**:
+A grid accepts optional `layout` (`regular` or `masonry`), `minColumnWidth` (positive integer, default 240 px) and `gap` (nonnegative integer, default 6 px for regular and 8 px for masonry). With no explicit layout, `id: "unscheduled-tray"` uses masonry and other grids use regular rows. Existing presets need no edits.
+
+Read the complete preset with `query-show`, edit the target grid and pass the complete preset to `query-update` to keep other areas intact. Layout leaves `query-run` filtering, sorting and limits unchanged. Back up before downgrading because older CLIs reject the new fields.
+
+Same filtering and sorting as `list`, but cards are laid out in a **responsive multi-column grid**. Two-dimensional categorization (four quadrants) is expressed by nesting several grids with a `title` + `when` inside `row` / `col`; **there is no dedicated matrix type**:
 
 ![four quadrants = row/col of nested grids](../assets/dsl/quadrant.png)
 
