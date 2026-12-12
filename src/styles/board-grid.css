@@ -342,7 +342,7 @@
      累叠时（四象限 / 今日三组的手风琴）多个 sticky 头会在顶部相互重叠成一坨。 */
 }
 .task-center-view .bt-area-head-title {
-  text-transform: uppercase;
+  text-transform: none;
   /* US-511 fix: 标题用 0-grow，只占自身宽度（过长才 shrink+省略号）。让 week/month
      的日期导航紧贴标题成组在左，而不是被 flex:1 的标题撑开、挤到最右和编辑按钮黏在一起。
      编辑按钮(.bt-area-head-right)自己的 margin-left:auto 仍把它推到最右。 */
