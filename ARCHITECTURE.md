@@ -1505,3 +1505,7 @@ CI 额外建议检查：
 ### 直接编辑同一棵布局树（US-109p13、US-418）
 
 沿用 QueryPreset.view.layout、tabDrafts 和既有 CLI。所有布局变动经 commitLayout 归一化写入当前视图草稿。更新按原视图身份提交，另存分配新身份。编辑器不维护布局副本。路径和 DFS 序号只在当次渲染有效，手势结束校验视图与节点。同行调宽只改变相邻正权重之比，合计不变。无需新持久字段。投影只在相同任务快照、过滤、排序、日期和完成豁免下复用。临时节点与缓存随面板释放。见[直接编辑](docs/feature/task-board/use-case/customize.md#direct)。
+
+### 网格排版（US-419）
+
+仅 grid 叶节点支持可选 layout（regular 或 masonry）、minColumnWidth（正整数像素，默认 240）、gap（非负整数像素，默认 8，普通网格 6）。内置 unscheduled-tray 默认 masonry，其他默认 regular，缺省值只在展示时推导，不回写旧配置。投影、排序、limit、DOM 顺序和拖放语义不变。每个看板管理尺寸观察，重绘时断开后重连，关闭时释放。按可用宽度分列，批量测量卡高后写位置，拖动结束补算。

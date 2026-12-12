@@ -836,3 +836,16 @@ test("US-109p12: importing a layout never imports a foreign tab identity", () =>
   assert.equal(JSON.stringify(active), original);
   assert.deepEqual(active.view.layout.children.map(area => area.limit), [3, undefined, 3]);
 });
+
+test("US-419: grid options round-trip without changing old presets or accepting invalid dimensions", () => {
+  const parse = layout => parseQueryDsl(JSON.stringify({ name: "Grid", view: { layout } })).view.layout;
+  for (const layout of [{ type: "grid", id: "unscheduled-tray" },
+    { type: "grid", layout: "masonry", minColumnWidth: 201, gap: 0 },
+    { type: "grid", layout: "regular", gap: 12, onDrop: { clearScheduled: true } }]) {
+    assert.deepEqual(parse(layout), layout);
+  }
+  for (const bad of [{ gap: -1 }, { gap: 1.5 }, { layout: "other" }, { minColumnWidth: 0 },
+    { minColumnWidth: "240" }, { type: "list", layout: "regular" }]) {
+    assert.throws(() => parse({ type: "grid", ...bad }));
+  }
+});

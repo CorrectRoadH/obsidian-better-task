@@ -304,6 +304,11 @@ function normalizeArea(raw: unknown): AreaConfig {
       if (when && Object.keys(when).length > 0) out.when = when;
       if (orderBy && orderBy.length > 0) out.orderBy = orderBy;
       if (limit !== undefined) out.limit = limit;
+      if (out.type === "grid") {
+        if (cfg.layout === "regular" || cfg.layout === "masonry") out.layout = cfg.layout;
+        if (validPixels(cfg.minColumnWidth, 1)) out.minColumnWidth = cfg.minColumnWidth;
+        if (validPixels(cfg.gap, 0)) out.gap = cfg.gap;
+      }
       if (emptyText) out.emptyText = emptyText;
       return out;
     }
@@ -369,6 +374,10 @@ function validationIssue(errors: QueryPresetValidationError[], path: string, rul
   errors.push({ section: "view", code, message: tr(`dsl.${rule}` as Parameters<typeof tr>[0], { path, n: position ?? 1 }) });
 }
 
+function validPixels(value: unknown, min: number): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= min;
+}
+
 function validateLayoutNode(raw: unknown, errors: QueryPresetValidationError[], path: string): void {
   if (!isRecord(raw)) {
     validationIssue(errors, path, "object", "invalid_layout");
@@ -394,6 +403,12 @@ function validateLayoutNode(raw: unknown, errors: QueryPresetValidationError[], 
     return;
   }
   const fields = ["type", "id", "title", "weight", "when", "onDrop", "firstDayOfWeek", "density", "emptyText", "limit", "orderBy"];
+  if (type === "grid") {
+    fields.push("layout", "gap", "minColumnWidth");
+    if (raw.layout !== undefined && raw.layout !== "regular" && raw.layout !== "masonry") validationIssue(errors, path + ".layout", "gridLayout");
+    if (raw.minColumnWidth !== undefined && !validPixels(raw.minColumnWidth, 1)) validationIssue(errors, path + ".minColumnWidth", "gridWidth");
+    if (raw.gap !== undefined && !validPixels(raw.gap, 0)) validationIssue(errors, path + ".gap", "gridGap");
+  }
   for (const key of Object.keys(raw)) {
     if (!fields.includes(key)) validationIssue(errors, `${path}.${key}`, "unsupported");
   }

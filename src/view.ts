@@ -31,6 +31,7 @@ import { classifyPaneLayout, summarizeAreaTasks } from "./view/presentation";
 import { weekMinHeightFromViewHeightPx } from "./view/layout";
 import { defaultExpandedAreaIndex, resolveExpandedAreaIndex, nextExpandedAreaIndex } from "./view/area-accordion";
 import { mapAreaAt } from "./layout-ops";
+import { Masonry, configureGrid } from "./view/masonry";
 import { decorateLayout, attachScheduleStrip } from "./view/direct-layout";
 import { QueryEditorView, type QueryEditorScope, type QueryEditorAreaTab } from "./view/query-editor";
 import { renderMigrationGate } from "./view/migration-gate";
@@ -297,6 +298,7 @@ export class TaskCenterView extends ItemView {
   areaTagPopoverOpen = false;
   private dateCalendarAnchorISO = startOfMonth(todayISO());
   private pendingDateRangeStart: string | null = null;
+  readonly masonry = new Masonry();
   private viewResizeObserver: ResizeObserver | null = null;
   tabDrafts = new Map<string, QueryPreset>();
   private expandedListAreas = new Set<string>();
@@ -443,6 +445,7 @@ export class TaskCenterView extends ItemView {
       this.cacheUnsub();
       this.cacheUnsub = null;
     }
+    this.masonry.disconnect();
     this.viewResizeObserver?.disconnect();
     this.viewResizeObserver = null;
     this.dwellTracker.reset();
@@ -708,6 +711,7 @@ export class TaskCenterView extends ItemView {
     }
     const railTop = el.querySelector(".tc-rail")?.scrollTop ?? 0;
 
+    this.masonry.disconnect();
     el.empty();
     el.addClass("task-center-view");
 
@@ -756,6 +760,8 @@ export class TaskCenterView extends ItemView {
       this.renderFooter(el);
     }
     this.updateViewLayoutMetrics();
+
+    this.masonry.attach(body, current);
 
     // Restore scroll after layout settles
     if (savedScrollTop > 0) {
@@ -1700,6 +1706,7 @@ export class TaskCenterView extends ItemView {
       else wrap.createDiv({ text: tr("filters.empty"), cls: "bt-empty" });
       return;
     }
+    if (area.type === "grid") configureGrid(wrap, area);
     for (const task of list) renderCard(this, wrap, task);
     const remaining = all.total - list.length;
     if (remaining > 0) {

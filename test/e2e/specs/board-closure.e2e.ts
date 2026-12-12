@@ -112,6 +112,44 @@ describe("Board closure regressions", () => {
     }
   });
 
+  // @use-case docs/feature/task-board/use-case/customize.md#masonry
+  it("US-419: fill the shortest column, freeze during drag, and share regular layout with DSL", async () => {
+    await fixture([{ type: "grid", id: "unscheduled-tray", when: { search: "closure" } }],
+      "- [ ] closure " + "long title ".repeat(18) + "\n- [ ] closure two\n- [ ] closure three\n- [ ] closure four");
+    const grid = ".bt-list-grid.tc-packed";
+    await $(grid).waitForExist();
+    await browser.execute(selector => { document.querySelector<HTMLElement>(selector)!.style.width = "500px"; }, grid);
+    await browser.waitUntil(() => browser.execute(selector => {
+      const [a,b,c] = Array.from(document.querySelectorAll<HTMLElement>(selector + " > .bt-card"));
+      return b.offsetLeft > a.offsetLeft && c.offsetLeft === b.offsetLeft &&
+        Math.abs(c.offsetTop - b.offsetHeight - 8) <= 1 && c.offsetTop < a.offsetHeight;
+    }, grid));
+    await mkdir("test/e2e/screenshots", { recursive: true });
+    await browser.saveScreenshot("test/e2e/screenshots/masonry.png");
+    const frozen = await browser.execute(async selector => {
+      const wrap = document.querySelector<HTMLElement>(selector)!;
+      const [first,second] = Array.from(wrap.children) as HTMLElement[];
+      const dt = new DataTransfer();
+      first.dispatchEvent(new DragEvent("dragstart", { dataTransfer: dt, bubbles: true }));
+      wrap.style.width = "320px";
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const stable = second.offsetLeft > 0;
+      first.dispatchEvent(new DragEvent("dragend", { dataTransfer: dt, bubbles: true }));
+      return stable && second.offsetLeft === 0 && second.offsetTop >= first.offsetHeight;
+    }, grid);
+    expect(frozen).toBe(true);
+    await $('[data-action="edit-current-view-dsl"]').click();
+    await $('button[data-preview-area="0"]').click();
+    await $('[data-area-tab="appearance"]').click();
+    await $('[data-design-field="design.gridLayout"]').selectByAttribute("value", "regular");
+    await $('[data-action="back-to-tab"]').click();
+    await $('[data-action="show-dsl"]').click();
+    expect(JSON.parse(await $("[data-query-dsl-input]").getValue()).view.layout.children[0].layout).toBe("regular");
+    await browser.keys("Escape");
+    await $('.bt-list-grid[data-grid-layout="regular"]').waitForExist();
+    await expect($(grid)).not.toExist();
+  });
+
   it("US-418: planning targets surface during task drag and release the grid afterwards", async () => {
     await fixture([{ type: "week" }, { dir: "row", children: [
       { type: "grid", when: { search: "closure" }, onDrop: { clearScheduled: true } },

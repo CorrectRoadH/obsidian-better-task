@@ -478,3 +478,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.task-center-view .bt-list-grid.tc-packed {
+  display: block;
+  position: relative;
+}
+.task-center-view .bt-list-grid.tc-packed > .bt-card {
+  position: absolute;
+  box-sizing: border-box;
+  width: var(--tc-card-width);
+}

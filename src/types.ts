@@ -220,6 +220,9 @@ export interface ListAreaConfig extends AreaBase, ListLikeFields {
 // grid：与 list 同配置、同投影，但卡片以响应式多列网格排列（未排期 tray 用）。
 export interface GridAreaConfig extends AreaBase, ListLikeFields {
   type: "grid";
+  layout?: "regular" | "masonry";
+  minColumnWidth?: number;
+  gap?: number;
 }
 
 export interface WeekAreaConfig extends AreaBase {

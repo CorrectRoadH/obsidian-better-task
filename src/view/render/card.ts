@@ -18,6 +18,7 @@ import { isMobileMode } from "../../platform";
 import { countDescendants } from "../../task-tree";
 import { attachCardGestures } from "../touch";
 import { BottomSheet } from "../bottom-sheet";
+import { isQueryDate } from "../../query/schema";
 import { compactPath } from "../paths";
 import { renderTaskTags } from "./card-bits";
 import { openSourceEditShell } from "../source-actions";
@@ -27,6 +28,17 @@ function statusIcon(s: string): string {
   if (s === "dropped") return "✕";
   if (s === "in_progress") return "◐";
   return "○";
+}
+
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+function dailyFormat() {
+  const locale = tr("meta.dateLocale");
+  let format = dateFormats.get(locale);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" });
+    dateFormats.set(locale, format);
+  }
+  return format;
 }
 
 // @concord-code
@@ -97,7 +109,11 @@ export function renderCard(
     setIcon(scheduled.createSpan(), "calendar-days");
     scheduled.createSpan({ text: `${tr("meta.scheduled")} ${t.effectiveScheduled}` });
   }
-  const path = meta.createSpan({ text: compactPath(t.path), cls: "bt-meta-path" });
+  const daily = /^Daily\/(\d{4}-\d{2}-\d{2})\.md$/.exec(t.path);
+  const source = daily && isQueryDate(daily[1])
+    ? dailyFormat().format(new Date(daily[1] + "T12:00:00"))
+    : compactPath(t.path);
+  const path = meta.createSpan({ text: source, cls: "bt-meta-path" });
   path.title = t.path;
 
   // Children expansion — uses the EffectiveTask tree's renderParentId
@@ -354,6 +370,7 @@ export function wireCardEvents(
     e.stopPropagation();
     el.removeClass("dragging");
     v.contentEl.removeClass("dragging-active");
+    v.masonry.refresh();
   });
 
   // Drop target: dropping another card onto this one nests it as a subtask

@@ -1,3 +1,4 @@
+import { gridOptions } from "./masonry";
 import { isQueryDate } from "../query/schema";
 import { setIcon } from "obsidian";
 import { t as tr } from "../i18n";
@@ -63,6 +64,23 @@ export function renderAppearanceFields(host: HTMLElement, area: AreaConfig, chan
     el.addEventListener("change", () => commit(el.value));
   }
   if (area.type === "list" || area.type === "grid") {
+    if (area.type === "grid") {
+      const options = gridOptions(area);
+      select("design.gridLayout", options.layout, [["regular", "design.regular"], ["masonry", "design.masonry"]],
+        value => change({ ...area, layout: value === "regular" ? "regular" : "masonry" }));
+      for (const key of ["minColumnWidth", "gap"] as const) {
+        const input = field(key === "gap" ? "design.gridGap" : "design.gridWidth").createEl("input", { type: "number" });
+        input.dataset.designField = key;
+        input.min = key === "gap" ? "0" : "1";
+        input.placeholder = String(options[key]);
+        input.value = area[key]?.toString() ?? "";
+        input.addEventListener("change", () => {
+          if (input.reportValidity() && (!input.value || Number.isSafeInteger(input.valueAsNumber))) {
+            change({ ...area, [key]: input.value ? input.valueAsNumber : undefined });
+          }
+        });
+      }
+    }
     select("design.sort", area.orderBy?.[0] ?? "", [
       ["", "design.default"], ["deadline_asc", "design.deadline"], ["scheduled_asc", "design.scheduled"],
       ["created_desc", "design.created"], ["priority_desc", "design.priority"], ["title_asc", "design.title"],
