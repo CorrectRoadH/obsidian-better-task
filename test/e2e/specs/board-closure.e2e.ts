@@ -35,6 +35,95 @@ describe("Board closure regressions", () => {
     await obsidianPage.resetVault(VAULT);
   });
 
+  it("US-109p13: board drag, title, width and DSL round-trip through one draft", async () => {
+    await fixture([{ dir: "row", children: [
+      { type: "list", id: "today", title: "Today", when: { search: "closure" } },
+      { type: "grid", title: "Other", when: { search: "closure" } },
+    ] }]);
+    await browser.executeObsidian(({ app }) => {
+      const v = app.workspace.getLeavesOfType("task-center-board")[0].view as any;
+      v.contentEl.style.width = "1200px";
+      v.render();
+    });
+    try {
+      await $('[data-action="toggle-layout"]').click();
+      await $(".tc-divider").waitForExist();
+      const reused = await browser.execute(() => {
+        const card = document.querySelector(".bt-area-grid .bt-card");
+        const field = document.querySelector<HTMLInputElement>(".tc-layout-tools input")!;
+        field.value = "My focus";
+        field.dispatchEvent(new Event("change"));
+        const divider = document.querySelector(".tc-divider")!;
+        divider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+        return !!card && card === document.querySelector(".bt-area-grid .bt-card");
+      });
+      expect(reused).toBe(true);
+      await expect($(".bt-area-list .bt-area-head-title")).toHaveText("My focus");
+      await browser.execute(() => {
+        const dataTransfer = new DataTransfer();
+        const event = (name: string) => new DragEvent(name, { dataTransfer, bubbles: true, cancelable: true });
+        const grip = document.querySelector(".tc-grip")!;
+        const target = document.querySelectorAll(".tc-layout-tools")[1];
+        grip.dispatchEvent(event("dragstart"));
+        target.dispatchEvent(event("dragover"));
+        target.dispatchEvent(event("drop"));
+        grip.dispatchEvent(event("dragend"));
+      });
+      await expect($('[data-layout-index="1"] .bt-area-head-title')).toHaveText("My focus");
+      await browser.execute(() => document.querySelector<HTMLElement>(".task-center-view")?.style.removeProperty("width"));
+      await mkdir("test/e2e/screenshots", { recursive: true });
+      await browser.saveScreenshot("test/e2e/screenshots/layout-direct.png");
+      await $('[data-action="open-layout-code"]').click();
+      const draft = JSON.parse(await $("[data-query-dsl-input]").getValue());
+      const row = draft.view.layout.children[0].children;
+      expect(row.map((a: any) => [a.title, a.weight])).toEqual([["Other", .9], ["My focus", 1.1]]);
+      await browser.execute(() => {
+        const input = document.querySelector<HTMLTextAreaElement>("[data-query-dsl-input]")!;
+        const data = JSON.parse(input.value);
+        data.view.layout.children[0].children[1].limit = 2;
+        input.value = JSON.stringify(data);
+        input.dispatchEvent(new Event("input"));
+      });
+      await $(".bt-query-editor-dsl-apply").click();
+      await browser.keys("Escape");
+      await expect($('[data-area-more="1"]')).toExist();
+      await $('[data-action="toggle-layout"]').click();
+      await $('[data-action="update-current-view"]').click();
+      await expect($('[data-action="update-current-view"]')).not.toExist();
+      const saved = await browser.executeObsidian(({ app }) => {
+        const v = app.workspace.getLeavesOfType("task-center-board")[0].view as any;
+        const area = v.activeSavedView().view.layout.children[0].children[1];
+        return [area.title, area.limit, area.weight, v.undoStack.size()];
+      });
+      expect(saved).toEqual(["My focus", 2, 1.1, 0]);
+    } finally {
+      await browser.execute(() => document.querySelector<HTMLElement>(".task-center-view")?.style.removeProperty("width"));
+    }
+  });
+
+  it("US-418: planning targets surface during task drag and release the grid afterwards", async () => {
+    await fixture([{ type: "week" }, { dir: "row", children: [
+      { type: "grid", when: { search: "closure" }, onDrop: { clearScheduled: true } },
+      { type: "drop", onDrop: { setStatus: "dropped" } },
+    ] }], Array.from({ length: 60 }, (_, i) => "- [ ] closure " + i).join("\n"));
+    await expect($(".tc-planning-row .bt-area-drop")).not.toBeDisplayed();
+    const state = await browser.execute(() => {
+      const body = document.querySelector<HTMLElement>(".task-center-view .bt-body")!;
+      body.scrollTop = body.scrollHeight;
+      body.dispatchEvent(new Event("scroll"));
+      const card = body.querySelector(".bt-list-grid .bt-card")!;
+      const dt = new DataTransfer();
+      card.dispatchEvent(new DragEvent("dragstart", { dataTransfer: dt, bubbles: true }));
+      const trash = document.querySelector<HTMLElement>(".tc-planning-row .bt-area-drop")!;
+      const days = document.querySelectorAll<HTMLElement>(".tc-schedule-strip.is-needed [data-schedule-date]");
+      const visible = [trash.offsetWidth > 0, days.length, days[0]?.offsetWidth > 0];
+      card.dispatchEvent(new DragEvent("dragend", { dataTransfer: dt, bubbles: true }));
+      return visible;
+    });
+    expect(state).toEqual([true, 7, true]);
+    await expect($(".tc-planning-row .bt-area-drop")).not.toBeDisplayed();
+  });
+
   // @use-case docs/feature/task-board/use-case/customize.md#layout
   it("US-109p12: visual and DSL edits share a draft, invalid code cannot replace it", async () => {
     await fixture();

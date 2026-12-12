@@ -119,13 +119,15 @@ export function setAreaType(layout: LayoutNode, areaIndex: number, type: AreaTyp
     if (area.id !== undefined) base.id = area.id;
     if (area.title !== undefined) base.title = area.title;
     if (area.weight !== undefined) base.weight = area.weight;
+    if (area.type === type) return area;
+    const filter = "when" in area && area.when ? { when: area.when } : {};
     switch (type) {
       case "list":
       case "grid": {
-        const next: ListAreaConfig | GridAreaConfig = { ...base, type };
+        const next: ListAreaConfig | GridAreaConfig = { ...base, ...filter, type };
         // Carry over list/grid-only fields when converting between the two.
         if (area.type === "list" || area.type === "grid") {
-          if (area.when) next.when = area.when;
+          if (area.onDrop) next.onDrop = area.onDrop;
           if (area.orderBy) next.orderBy = area.orderBy;
           if (area.limit !== undefined) next.limit = area.limit;
           if (area.emptyText) next.emptyText = area.emptyText;
@@ -133,9 +135,10 @@ export function setAreaType(layout: LayoutNode, areaIndex: number, type: AreaTyp
         return next;
       }
       case "week":
-        return { ...base, type: "week" };
-      case "month":
-        return { ...base, type: "month" };
+      case "month": {
+        const start = "firstDayOfWeek" in area && area.firstDayOfWeek;
+        return { ...base, ...filter, type, ...(start ? { firstDayOfWeek: start } : {}) };
+      }
       case "drop":
         return { ...base, type: "drop", onDrop: { setStatus: "dropped" } };
       default:
@@ -226,4 +229,27 @@ export function reorderChild(
     next.children.splice(at, 0, item);
     return next;
   });
+}
+
+// @concord-code
+// @concord-implements docs/feature/task-board/use-case/customize.md#direct
+export function swapAreas(layout: LayoutNode, a: number, b: number): LayoutNode {
+  const first = pathToAreaIndex(layout, a);
+  const second = pathToAreaIndex(layout, b);
+  if (!first || !second || a === b) return layout;
+  const left = nodeAt(layout, first);
+  const right = nodeAt(layout, second);
+  if (!left || !right) return layout;
+  return editAt(editAt(layout, first, () => clone(right)), second, () => clone(left));
+}
+
+export function resizePair(layout: LayoutNode, path: LayoutPath, index: number, ratio: number): LayoutNode {
+  const row = nodeAt(layout, path);
+  if (!row || !isStackNode(row) || row.dir !== "row" || !Number.isFinite(ratio)) return layout;
+  const left = row.children[index], right = row.children[index + 1];
+  if (!left || !right) return layout;
+  const total = (left.weight ?? 1) + (right.weight ?? 1);
+  const share = Math.round(Math.max(.1, Math.min(.9, ratio)) * 1000) / 1000;
+  const next = setWeight(layout, [...path, index], Number((total * share).toPrecision(10)));
+  return setWeight(next, [...path, index + 1], Number((total * (1 - share)).toPrecision(10)));
 }

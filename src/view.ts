@@ -30,7 +30,8 @@ import { isMobileMode } from "./platform";
 import { classifyPaneLayout, summarizeAreaTasks } from "./view/presentation";
 import { weekMinHeightFromViewHeightPx } from "./view/layout";
 import { defaultExpandedAreaIndex, resolveExpandedAreaIndex, nextExpandedAreaIndex } from "./view/area-accordion";
-import { QueryDslModal, type QueryDslSubmitMode } from "./view/query-dsl-modal";
+import { mapAreaAt } from "./layout-ops";
+import { decorateLayout, attachScheduleStrip } from "./view/direct-layout";
 import { QueryEditorView, type QueryEditorScope, type QueryEditorAreaTab } from "./view/query-editor";
 import { renderMigrationGate } from "./view/migration-gate";
 import type { FilterPopoverKey, TabKey, ViewState } from "./view/state";
@@ -60,16 +61,11 @@ import {
   collectAreas,
   computeQueryPresetSnapshot,
   clearQueryPresetFilters as emptySavedViewFilters,
-  createSavedViewId,
-  createQueryPreset,
-  parseQueryDsl,
   sameQueryPresetContent,
-  stringifyQueryPreset,
   renameQueryPresetById,
   normalizeQueryPreset,
   normalizeQueryStatus,
   tagsToExpr,
-  upsertQueryPreset,
   updateQueryPresetById,
   visibleQueryPresets,
   queryPresetTagString,
@@ -209,6 +205,24 @@ export class TaskCenterView extends ItemView {
   private readonly scrollByView = new Map<string, number>();
   private capture?: HTMLElement;
   private railCollapsed = false;
+  private editingId?: string;
+  private editingDraft = false;
+  private readonly areaKeys = new WeakMap<HTMLElement, string>();
+  private retainedAreas?: Map<number, HTMLElement>;
+  private readonly listResults = new Map<string, ReturnType<typeof projectListArea>>();
+
+  get editingLayout(): boolean {
+    return this.editingId === this.state.savedViewId && this.contentEl.dataset.mobileLayout !== "true";
+  }
+
+  toggleLayout(): void {
+    this.editingId = this.editingLayout ? undefined : this.activeSavedView().id;
+    this.render();
+  }
+
+  addLayoutArea(event: MouseEvent): void {
+    this.queryEditor.openAddAreaMenu(event, []);
+  }
 
   get usesRail(): boolean {
     return this.contentEl.dataset.paneLayout === "wide" && this.contentEl.dataset.mobileLayout !== "true" && !this.railCollapsed;
@@ -435,6 +449,8 @@ export class TaskCenterView extends ItemView {
     this.scrollByView.clear();
     this.capture = undefined;
     this.lastSnapshot = undefined;
+    this.listResults.clear();
+    this.editingId = undefined;
     this.tabDrafts.clear();
     this.expandedListAreas.clear();
     return Promise.resolve();
@@ -600,6 +616,7 @@ export class TaskCenterView extends ItemView {
     const all = await this.plugin.cache.ensureAll();
     if (this.lastSnapshot === all) return;
     this.lastSnapshot = all;
+    this.listResults.clear();
     // US-107: silently drop blank-title task lines from the board. They're
     // valid markdown (`- [ ] ⏳ 2026-04-25`) but produce no useful card.
     // Filtering here also removes them from tab counts and tree traversals.
@@ -682,6 +699,13 @@ export class TaskCenterView extends ItemView {
     if (previous && oldBody) this.scrollByView.set(previous, oldBody.scrollTop);
     const savedScrollTop = this.scrollByView.get(current) ?? 0;
     const resumeEntry = this.capture?.contains(activeDocument.activeElement) ?? false;
+    if (this.editingId !== current) this.editingId = undefined;
+    const retained = new Map<number, HTMLElement>();
+    if (this.editingDraft && previous === current && el.dataset.mobileLayout !== "true") {
+      oldBody?.querySelectorAll<HTMLElement>(".bt-area[data-layout-index]").forEach(node => {
+        retained.set(Number(node.dataset.layoutIndex), node);
+      });
+    }
     const railTop = el.querySelector(".tc-rail")?.scrollTop ?? 0;
 
     el.empty();
@@ -718,10 +742,12 @@ export class TaskCenterView extends ItemView {
       body.appendChild(this.capture);
       if (resumeEntry) this.capture.querySelector("input")?.focus({ preventScroll: true });
     }
-    if (this.tasks.length === 0) {
+    el.toggleClass("tc-arranging", this.editingLayout);
+    if (this.tasks.length === 0 && !this.editingLayout) {
       this.renderOnboarding(body);
     } else {
-      this.renderViewLayout(body);
+      this.retainedAreas = retained;
+      try { this.renderViewLayout(body); } finally { this.retainedAreas = undefined; }
     }
 
     // US-512: 移动端首屏把竖向空间留给内容——不渲染底部统计行，也没有底部
@@ -1029,7 +1055,7 @@ export class TaskCenterView extends ItemView {
   // US-109p10: the Query editor panel lives in view/query-editor.ts now. Entry
   // points (toolbar / tab menu / area head) call this thin delegator.
   openQueryControlsSheet(
-    opts: { scope?: QueryEditorScope; areaIndex?: number | null; areaTab?: QueryEditorAreaTab } = {},
+    opts: { dsl?: boolean; scope?: QueryEditorScope; areaIndex?: number | null; areaTab?: QueryEditorAreaTab } = {},
   ): void {
     this.queryEditor.open(opts);
   }
@@ -1394,7 +1420,7 @@ export class TaskCenterView extends ItemView {
       text: tr("trash.hint"),
       cls: "bt-trash-hint",
     });
-    this.wireTrashDropTarget(trash);
+    this.wireTrashDropTarget(trash, area.onDrop?.setStatus);
   }
 
   /**
@@ -1497,6 +1523,8 @@ export class TaskCenterView extends ItemView {
     // 的空状态（list/grid 为空 → 本区空状态；四象限四格全空 → 四个格各显示各的），
     // 避免一个居中空状态把多个并排面板「干没了」。
     this.renderLayoutNode(root, layout);
+    if (this.editingLayout) decorateLayout(this, root, layout);
+    else if (this.contentEl.dataset.mobileLayout !== "true") attachScheduleStrip(this, root);
   }
 
   // US-511: which area (DFS index) the mobile accordion has open for the active
@@ -1531,12 +1559,29 @@ export class TaskCenterView extends ItemView {
         if (hasTitledChild) box.addClass("bt-row-has-head");
       }
       for (const child of node.children) this.renderLayoutNode(box, child);
+      if (node.dir === "row" && node.children.length === 2 &&
+          node.children.some(c => !isStackNode(c) && c.type === "grid" && c.onDrop?.clearScheduled) &&
+          node.children.some(c => !isStackNode(c) && c.type === "drop" && c.onDrop.setStatus === "dropped")) {
+        box.addClass("tc-planning-row");
+      }
+      return;
+    }
+
+    // DFS index aligned with collectAreas order; increment for every area node.
+    const areaIndex = this.renderAreaCounter++;
+    const prior = this.retainedAreas?.get(areaIndex);
+    const signature = JSON.stringify([{ ...node, weight: undefined }, this.firstContentPlaced]);
+    if (prior && this.areaKeys.get(prior) === signature) {
+      prior.querySelectorAll(":scope > .tc-layout-tools, :scope > .tc-divider").forEach(el => el.remove());
+      prior.style.flexGrow = node.weight ? String(node.weight) : "";
+      parent.appendChild(prior);
+      if (areaHandler(node.type).rendersTasks()) this.resolveAreaHeadTitle(node);
       return;
     }
     const areaEl = parent.createDiv({ cls: `bt-area bt-area-${node.type}` });
+    areaEl.dataset.layoutIndex = String(areaIndex);
+    this.areaKeys.set(areaEl, signature);
     if (node.weight) areaEl.style.flexGrow = String(node.weight);
-    // DFS index aligned with collectAreas order; increment for every area node.
-    const areaIndex = this.renderAreaCounter++;
     // Render dispatch via the AREA_RENDERERS total registry (mirrors
     // query/projection.ts AREA_PROJECTORS and areas.ts HANDLERS) instead of a
     // switch(node.type): adding an AreaType without a renderer now fails to
@@ -1563,7 +1608,10 @@ export class TaskCenterView extends ItemView {
   localizeBuiltinTitle(id: string | undefined, fallback: string | undefined): string {
     if (id) {
       const key = TaskCenterView.BUILTIN_TITLE_KEYS[id];
-      if (key) return tr(key as Parameters<typeof tr>[0]);
+      const defaults: Record<string, string> = {
+        overdue: "Overdue", today: "Today", "unscheduled-rec": "Unscheduled", "unscheduled-tray": "Unscheduled",
+      };
+      if (key && (!fallback || fallback === defaults[id])) return tr(key as Parameters<typeof tr>[0]);
     }
     return fallback ?? "";
   }
@@ -1598,10 +1646,16 @@ export class TaskCenterView extends ItemView {
     grid: boolean,
     areaIndex: number,
   ): void {
-    const filter = this.getTextFilter();
-    const filtered = this.getEffectiveTasks().filter(filter);
-    const expansionKey = `${this.state.savedViewId}:${areaIndex}`;
-    const all = projectListArea(filtered, { ...area, limit: undefined }, this.plugin.settings.weekStartsOn, this.justCompletedIds);
+    const key = JSON.stringify([area.when, area.orderBy, this.plugin.settings.weekStartsOn, todayISO(),
+      this.state.filter, this.state.savedViewTag, this.state.savedViewTime, this.state.savedViewStatus, [...this.justCompletedIds]]);
+    const expansionKey = JSON.stringify([this.state.savedViewId, areaIndex, area.id, key, area.limit]);
+    let all = this.listResults.get(key);
+    if (!all) {
+      all = projectListArea(this.getEffectiveTasks().filter(this.getTextFilter()), { ...area, limit: undefined },
+        this.plugin.settings.weekStartsOn, this.justCompletedIds);
+      if (this.listResults.size >= 16) this.listResults.delete(this.listResults.keys().next().value!);
+      this.listResults.set(key, all);
+    }
     const limit = this.expandedListAreas.has(expansionKey) ? undefined : area.limit;
     const cardsCls = grid ? "bt-list-grid" : "";
 
@@ -1618,8 +1672,9 @@ export class TaskCenterView extends ItemView {
     // one shared area head — title + a single 编辑 entry → unified Query editor.
     // US-511: title resolution is the shared resolveAreaHeadTitle rule.
     const totals = summarizeAreaTasks(all.tasks);
-    const summary = [tr("area.taskCount", { n: totals.count }), tr("area.estimateTotal", { duration: formatMinutes(totals.estimate) })];
-    if (totals.hasDone) {
+    const summary = [tr("area.taskCount", { n: totals.count })];
+    if (totals.estimate) summary.push(tr("area.estimateTotal", { duration: formatMinutes(totals.estimate) }));
+    if (totals.hasDone && totals.actual) {
       summary.push(tr("area.actualTotal", { duration: formatMinutes(totals.actual) })
         + (totals.percent === null ? "" : tr("area.percent", { n: totals.percent })));
     }
@@ -1680,18 +1735,19 @@ export class TaskCenterView extends ItemView {
   // body after the edit; the in-place popover passes none and just re-renders
   // the view. (US-109p8)
   setAreaWhen(areaIndex: number, when: QueryPresetFilters, rerenderControls?: FilterControlsRerender): void {
+    this.commitLayout(mapAreaAt(this.currentQueryPresetViewConfig().layout, areaIndex,
+      area => areaSupportsWhen(area) ? { ...area, when } : area), rerenderControls);
+  }
+
+  // @concord-code
+  // @concord-implements docs/feature/task-board/use-case/customize.md#direct
+  commitLayout(layout: LayoutNode, rerender?: FilterControlsRerender): void {
     const active = this.activeSavedView();
-    const snapshot = this.currentQuerySnapshot(active);
-    const layout = JSON.parse(JSON.stringify(snapshot.view.layout)) as LayoutNode;
-    const target = collectAreas(layout)[areaIndex];
-    if (target && areaSupportsWhen(target)) {
-      target.when = when;
-    }
-    this.tabDrafts.set(active.id, normalizeQueryPreset({ ...snapshot, view: { layout } }));
-    // The editor's rerender callback (view/query-editor.ts) already calls
-    // this.v.render(), so the board live-updates on every area `when` edit; here
-    // we only refresh the sheet's own controls.
-    this.refreshFilterControls(rerenderControls);
+    const next = normalizeQueryPreset({ ...active, view: { layout } });
+    this.tabDrafts.set(active.id, next);
+    this.state.tab = this.tabForSavedView(next, this.state.tab);
+    this.editingDraft = true;
+    try { this.refreshFilterControls(rerender); } finally { this.editingDraft = false; }
   }
 
   // US-109p9: read the raw (non-localized) title of an area by DFS index from the
@@ -1705,17 +1761,8 @@ export class TaskCenterView extends ItemView {
   // US-109p9: write an area's title into the tab draft (empty clears it, so the
   // builtin localized fallback shows again). Mirrors setAreaWhen.
   setAreaTitle(areaIndex: number, title: string, rerenderControls?: FilterControlsRerender): void {
-    const active = this.activeSavedView();
-    const snapshot = this.currentQuerySnapshot(active);
-    const layout = JSON.parse(JSON.stringify(snapshot.view.layout)) as LayoutNode;
-    const target = collectAreas(layout)[areaIndex];
-    if (target) {
-      const trimmed = title.trim();
-      if (trimmed) target.title = trimmed;
-      else delete target.title;
-    }
-    this.tabDrafts.set(active.id, normalizeQueryPreset({ ...snapshot, view: { layout } }));
-    this.refreshFilterControls(rerenderControls);
+    this.commitLayout(mapAreaAt(this.currentQueryPresetViewConfig().layout, areaIndex,
+      area => ({ ...area, title: title.trim() || undefined })), rerenderControls);
   }
 
   // US-109p9: one shared head for every queryable area (list / grid / week /
@@ -2007,48 +2054,11 @@ export class TaskCenterView extends ItemView {
     this.filterPopoverOpen = null;
   }
 
-  private async saveCurrentViewFromDsl(view: QueryPreset): Promise<void> {
-    const normalized = normalizeQueryPreset({
-      ...view,
-      id: createSavedViewId(),
-      builtin: false,
-      hidden: false,
-    });
-    this.plugin.settings.queryPresets = upsertQueryPreset(this.plugin.settings.queryPresets, normalized);
-    this.tabDrafts.delete(normalized.id);
-    this.applySavedView(normalized);
-    await this.plugin.saveSettings();
-  }
-
   private async updateCurrentSavedView(existing: QueryPreset): Promise<void> {
-    const tags = this.state.savedViewTag ? this.state.savedViewTag.split(",").filter(Boolean) : undefined;
-    const view = createQueryPreset(
-      existing.name,
-      {
-        search: this.state.filter,
-        tags,
-        time: this.state.savedViewTime,
-        status: this.state.savedViewStatus,
-        view: this.currentQueryPresetViewConfig(),
-      },
-      () => existing.id,
-    );
+    const view = this.currentQuerySnapshot(existing);
     this.plugin.settings.queryPresets = updateQueryPresetById(this.plugin.settings.queryPresets, view);
     this.tabDrafts.delete(existing.id);
     this.applySavedView(view);
-    await this.plugin.saveSettings();
-  }
-
-  private async updateCurrentSavedViewFromDsl(existing: QueryPreset, dslText: string): Promise<void> {
-    const parsed = parseQueryDsl(dslText, existing);
-    const normalized = normalizeQueryPreset({
-      ...parsed,
-      id: existing.id,
-      builtin: existing.builtin,
-    });
-    this.plugin.settings.queryPresets = updateQueryPresetById(this.plugin.settings.queryPresets, normalized);
-    this.tabDrafts.delete(existing.id);
-    this.applySavedView(normalized);
     await this.plugin.saveSettings();
   }
 
@@ -2106,21 +2116,6 @@ export class TaskCenterView extends ItemView {
 
   isSelectedSavedViewDirty(view: QueryPreset): boolean {
     return !sameQueryPresetContent(this.currentQuerySnapshot(view), view);
-  }
-
-  private openQueryDslModal(rerenderControls?: FilterControlsRerender): void {
-    const selected = this.activeSavedView();
-    const snapshot = this.currentQuerySnapshot(selected);
-    const initial = stringifyQueryPreset(snapshot);
-    new QueryDslModal(this.app, initial, true, async (mode: QueryDslSubmitMode, text: string) => {
-      if (mode === "update") {
-        await this.updateCurrentSavedViewFromDsl(selected, text);
-      } else {
-        const parsed = parseQueryDsl(text, { name: suggestSavedViewName(this) });
-        await this.saveCurrentViewFromDsl(parsed);
-      }
-      this.refreshFilterControls(rerenderControls);
-    }).open();
   }
 
   currentQueryPresetViewConfig(): QueryPresetViewConfig {

@@ -44,6 +44,17 @@ export function renderToolbar(v: TaskCenterView, parent: HTMLElement): void {
       toggle.addEventListener("click", () => v.toggleRail());
       if (v.usesRail) mainRow.createSpan({ cls: "tc-view-name", text: v.activeSavedView().name });
     }
+    const layout = mainRow.createEl("button", {
+      text: tr(v.editingLayout ? "design.finish" : "design.edit"), cls: "tc-arrange-toggle",
+    });
+    layout.dataset.action = "toggle-layout";
+    layout.setAttr("aria-pressed", String(v.editingLayout));
+    layout.addEventListener("click", () => v.toggleLayout());
+    const code = mainRow.createEl("button", { cls: "tc-layout-code" });
+    code.dataset.action = "open-layout-code";
+    setIcon(code, "code-xml");
+    code.setAttr("aria-label", tr("design.code"));
+    code.addEventListener("click", () => v.openQueryControlsSheet({ dsl: true }));
     renderSavedViewsToolbar(v, subRow);
   }
 

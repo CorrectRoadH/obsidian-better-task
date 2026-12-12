@@ -37,6 +37,8 @@ const {
   setStackDir,
   setWeight,
   reorderChild,
+  resizePair,
+  swapAreas,
 } = await import("../test/.compiled/layout-ops.js");
 
 const quad = () => ({
@@ -159,4 +161,20 @@ test("US-100/US-109t: scheduled drop tokens resolve to one ISO day before API wr
   assert.equal(resolveScheduledDropDate("2028-02-29"), "2028-02-29");
   assert.equal(resolveScheduledDropDate("2026-02-29"), undefined);
   assert.equal(resolveScheduledDropDate("week"), undefined);
+});
+
+// @use-case docs/feature/task-board/use-case/customize.md#direct
+test("US-109p13: direct operations preserve siblings, drop effects and compatible filters", () => {
+  const tray = { type: "grid", id: "tray", weight: 3, when: { search: "abc" }, onDrop: { clearScheduled: true } };
+  const row = { dir: "row", children: [tray, { type: "list" }, { type: "month", firstDayOfWeek: "sunday" }] };
+  const layout = { dir: "col", children: [{ type: "week" }, row] };
+  const next = resizePair(layout, [1], 0, .6);
+  assert.deepEqual(next.children[1].children.map(c => c.weight), [2.4, 1.6, undefined]);
+  assert.equal(tray.weight, 3);
+  assert.equal(resizePair(layout, [1], 0, NaN), layout);
+  assert.equal(resizePair(layout, [], 0, .2), layout);
+  assert.deepEqual(swapAreas(swapAreas(layout, 0, 2), 2, 0), layout);
+  assert.deepEqual(setAreaType(tray, 0, "list"), { ...tray, type: "list" });
+  assert.deepEqual(setAreaType(tray, 0, "week").when, tray.when);
+  assert.equal(setAreaType(row, 2, "week").children[2].firstDayOfWeek, "sunday");
 });

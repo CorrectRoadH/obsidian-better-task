@@ -1501,3 +1501,7 @@ CI 额外建议检查：
 ### 视图编辑与快照复用（US-109p12、US-417）
 
 沿用 QueryPreset 与 tabDrafts。编辑器只暂存未应用的文本，应用前使用 parseQueryDsl 严格校验并只取 view，名称、ID、内置和隐藏标记由当前视图管理。模板同样经过解析。工作台按缓存返回的数组引用复用任务树，换快照就失效。滚动位置按视图 ID 存在当前面板，关闭即释放。列表统计与展示共用一次完整投影，再按顶层条数截取。详见[自定义视图](docs/feature/task-board/use-case/customize.md)。
+
+### 直接编辑同一棵布局树（US-109p13、US-418）
+
+沿用 QueryPreset.view.layout、tabDrafts 和既有 CLI。所有布局变动经 commitLayout 归一化写入当前视图草稿。更新按原视图身份提交，另存分配新身份。编辑器不维护布局副本。路径和 DFS 序号只在当次渲染有效，手势结束校验视图与节点。同行调宽只改变相邻正权重之比，合计不变。无需新持久字段。投影只在相同任务快照、过滤、排序、日期和完成豁免下复用。临时节点与缓存随面板释放。见[直接编辑](docs/feature/task-board/use-case/customize.md#direct)。

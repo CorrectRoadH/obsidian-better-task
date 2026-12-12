@@ -11,7 +11,6 @@ import { Menu, setIcon } from "obsidian";
 import { t as tr, getLocale } from "../i18n";
 import {
   collectAreas,
-  normalizeQueryPreset,
   parseLayoutDraft,
   stringifyQueryPreset,
 } from "../saved-views";
@@ -50,7 +49,7 @@ export class QueryEditorView {
   constructor(private readonly v: TaskCenterView) {}
 
   // US-109p10: open the Query editor sheet in one of two scopes.
-  open(opts: { scope?: QueryEditorScope; areaIndex?: number | null; areaTab?: QueryEditorAreaTab; focusSearch?: boolean } = {}): void {
+  open(opts: { dsl?: boolean; scope?: QueryEditorScope; areaIndex?: number | null; areaTab?: QueryEditorAreaTab; focusSearch?: boolean } = {}): void {
     const scope = opts.scope ?? (opts.areaIndex != null ? "area" : "tab");
     this.scope = scope;
     this.areaIndex = scope === "area" ? (opts.areaIndex ?? null) : null;
@@ -80,6 +79,7 @@ export class QueryEditorView {
       },
     });
     sheet.open();
+    if (opts.dsl) body!.querySelector<HTMLButtonElement>('[data-action="show-dsl"]')?.click();
     if (opts.focusSearch) {
       const search = body!.querySelector<HTMLInputElement>(".bt-area-search");
       search?.focus();
@@ -396,7 +396,7 @@ export class QueryEditorView {
   }
 
   // US-109p11: "＋ 添加区域" dropdown — choose which area type to append.
-  private openAddAreaMenu(e: MouseEvent, path: LayoutPath, rerender?: Rerender): void {
+  openAddAreaMenu(e: MouseEvent, path: LayoutPath, rerender?: Rerender): void {
     const menu = new Menu();
     for (const type of SELECTABLE_AREA_TYPES) {
       menu.addItem((i) => i.setTitle(this.areaTypeLabel(type)).setIcon(this.areaTypeIcon(type)).onClick(() =>
@@ -422,12 +422,7 @@ export class QueryEditorView {
 
   // US-109p11: write a new layout into the tab draft and re-derive view state.
   private commitDraftLayout(layout: LayoutNode, rerender?: Rerender): void {
-    const active = this.v.activeSavedView();
-    const snapshot = this.v.currentQuerySnapshot(active);
-    const next = normalizeQueryPreset({ ...snapshot, view: { layout } });
-    this.v.tabDrafts.set(active.id, next);
-    this.v.applySavedView(active);
-    this.v.refreshFilterControls(rerender);
+    this.v.commitLayout(layout, rerender);
   }
 
   // US-109z2: label / icon come from the central area capability table, not a
