@@ -33,6 +33,7 @@ const {
   validateQueryPreset,
   isLegacySavedTaskView,
   parseQueryDsl,
+  parseLayoutDraft,
   stringifyQueryPreset,
   createBuiltinQueryPresets,
 } = await import("../test/.compiled/saved-views.js");
@@ -817,4 +818,18 @@ test('US-720b: deadline not-overdue survives DSL serialization and re-editing', 
   const preset = parseQueryDsl(JSON.stringify({ name: 'Picks', view: { layout: { type: 'list', when: { time: { deadline: 'not-overdue' } } } } }));
   const edited = parseQueryDsl(stringifyQueryPreset(preset));
   assert.equal(edited.view.layout.when.time.deadline, 'not-overdue');
+});
+
+// @use-case docs/feature/task-board/use-case/customize.md#dsl
+test("US-109p12: importing a layout never imports a foreign tab identity", () => {
+  const active = createBuiltinQueryPresets().find(item => item.id === "preset-today");
+  const original = JSON.stringify(active);
+  const foreign = { id: "foreign", name: "Other", hidden: true, builtin: false,
+    view: { layout: { type: "list", limit: 9, orderBy: ["deadline_asc"], when: { search: "docs" } } } };
+  const draft = parseLayoutDraft(JSON.stringify(foreign), active);
+  assert.deepEqual(draft, normalizeQueryPreset({ ...active, view: foreign.view }));
+  assert.throws(() => parseLayoutDraft("{", active));
+  assert.throws(() => parseLayoutDraft('{"view":{"layout":{"type":"typo"}}}', active));
+  assert.equal(JSON.stringify(active), original);
+  assert.deepEqual(active.view.layout.children.map(area => area.limit), [3, undefined, 3]);
 });

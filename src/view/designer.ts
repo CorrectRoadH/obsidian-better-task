@@ -1,0 +1,84 @@
+import { setIcon } from "obsidian";
+import { t as tr } from "../i18n";
+import { areaHandler } from "../areas";
+import { isStackNode, type LayoutNode, type AreaConfig } from "../types";
+
+type Label = Parameters<typeof tr>[0];
+
+export function templates(): Array<[Label, LayoutNode]> {
+  return [
+    ["design.agenda", { type: "list", when: { status: ["todo"] }, orderBy: ["deadline_asc"] }],
+    ["design.split", { dir: "row", children: [
+      { type: "list", title: tr("toolbar.today"), when: { status: ["todo"], time: { scheduled: "today" } } },
+      { type: "list", title: tr("design.tomorrow"), when: { status: ["todo"], time: { scheduled: "tomorrow" } } },
+    ] }],
+    ["design.plan", { dir: "col", children: [
+      { type: "week", when: { status: ["todo"] } },
+      { type: "grid", title: tr("design.unscheduled"), when: { status: ["todo"], time: { scheduled: "unscheduled" } }, onDrop: { clearScheduled: true } },
+    ] }],
+  ];
+}
+
+// @concord-code
+// @concord-implements docs/feature/task-board/use-case/customize.md#layout
+export function drawLayout(host: HTMLElement, layout: LayoutNode, edit?: (index: number) => void): void {
+  host.empty();
+  let index = 0;
+  function draw(parent: HTMLElement, node: LayoutNode): void {
+    if (isStackNode(node)) {
+      const group = parent.createDiv({ cls: `tc-map-group tc-map-${node.dir}` });
+      for (const child of node.children) draw(group, child);
+      return;
+    }
+    const i = index++;
+    const handler = areaHandler(node.type);
+    const label = tr(handler.labelKey as Label);
+    const cell = edit ? parent.createEl("button") : parent.createDiv();
+    cell.addClass("tc-map-cell");
+    cell.dataset.previewArea = String(i);
+    setIcon(cell.createSpan(), handler.icon);
+    cell.createSpan({ text: node.title || label });
+    if (node.title) cell.createEl("small", { text: label });
+    if (edit) cell.addEventListener("click", () => edit(i));
+  }
+  draw(host, layout);
+}
+
+export function renderAppearanceFields(host: HTMLElement, area: AreaConfig, change: (next: AreaConfig) => void): void {
+  const fields = host.createDiv({ cls: "tc-design-fields" });
+  function field(key: Label) {
+    const label = fields.createEl("label");
+    label.createSpan({ text: tr(key) });
+    return label;
+  }
+  function select(key: Label, value: string, options: [string, Label][], commit: (value: string) => void) {
+    const el = field(key).createEl("select");
+    el.dataset.designField = key;
+    for (const [id, name] of options) el.createEl("option", { attr: { value: id }, text: tr(name) });
+    if (!options.some(([id]) => value === id)) el.createEl("option", { attr: { value }, text: value });
+    el.value = value;
+    el.addEventListener("change", () => commit(el.value));
+  }
+  if (area.type === "list" || area.type === "grid") {
+    select("design.sort", area.orderBy?.[0] ?? "", [
+      ["", "design.default"], ["deadline_asc", "design.deadline"], ["scheduled_asc", "design.scheduled"],
+      ["created_desc", "design.created"], ["priority_desc", "design.priority"], ["title_asc", "design.title"],
+    ], value => change({ ...area, orderBy: value ? [value, ...(area.orderBy ?? []).slice(1).filter(k => k !== value)] : [] }));
+    const limit = field("design.limit").createEl("input", { type: "number" });
+    limit.min = "1";
+    limit.placeholder = tr("design.all");
+    limit.value = area.limit?.toString() ?? "";
+    limit.dataset.designField = "limit";
+    limit.addEventListener("change", () => {
+      if (!limit.reportValidity()) return;
+      change({ ...area, limit: limit.value ? Number(limit.value) : undefined });
+    });
+    const empty = field("design.empty").createEl("input", { type: "text" });
+    empty.value = area.emptyText ?? "";
+    empty.addEventListener("change", () => change({ ...area, emptyText: empty.value.trim() }));
+  } else if (area.type === "week" || area.type === "month") {
+    select("design.firstDay", area.firstDayOfWeek ?? "", [
+      ["", "design.default"], ["monday", "design.mon"], ["sunday", "design.sun"],
+    ], value => change({ ...area, firstDayOfWeek: value === "sunday" || value === "monday" ? value : undefined }));
+  }
+}

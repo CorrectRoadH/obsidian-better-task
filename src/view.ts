@@ -36,7 +36,7 @@ import { renderMigrationGate } from "./view/migration-gate";
 import type { FilterPopoverKey, TabKey, ViewState } from "./view/state";
 import { taskDisplayTags } from "./tags";
 import { taskMatchesTimeToken, timeTokenAppliesToField } from "./time-filter";
-import { deriveEffectiveTasks, recomputeTopLevelInQuery } from "./task-tree";
+import { deriveEffectiveTasks } from "./task-tree";
 import type { EffectiveTask } from "./task-tree";
 import { projectListArea } from "./query/projection";
 import { applyQueryFilters, queryFilterHasActiveConditions } from "./query/filter";
@@ -48,7 +48,7 @@ import {
 } from "./view/saved-view-actions";
 import { openManageTabsSheet } from "./view/manage-tabs";
 import { openParentPickerForTask } from "./view/parent-picker";
-import { openSourceEditShell, openQuickAdd, openContextMenu as openTaskContextMenu } from "./view/source-actions";
+import { createCapture, openSourceEditShell, openQuickAdd, openContextMenu as openTaskContextMenu } from "./view/source-actions";
 import { renderCard } from "./view/render/card";
 import { renderWeek, renderMonth } from "./view/render/calendar";
 import { renderTabBar } from "./view/tabbar";
@@ -205,8 +205,21 @@ export class TaskCenterView extends ItemView {
   state: ViewState;
   private refreshTimer: number | null = null;
   private cacheVersion = 0;
+  private lastSnapshot?: ParsedTask[];
+  private readonly scrollByView = new Map<string, number>();
+  private capture?: HTMLElement;
+  private railCollapsed = false;
+
+  get usesRail(): boolean {
+    return this.contentEl.dataset.paneLayout === "wide" && this.contentEl.dataset.mobileLayout !== "true" && !this.railCollapsed;
+  }
+
+  toggleRail(): void {
+    this.railCollapsed = !this.railCollapsed;
+    this.render();
+  }
   private cacheUnsub: (() => void) | null = null;
-  /** Prebuilt id→task index for O(1) parent lookups. Rebuilt on each render(). */
+  /** Prebuilt id→task index for O(1) parent lookups. Rebuilt for each new cache snapshot. */
   _taskIndex: Map<string, ParsedTask> = new Map();
   // Cross-tab drag dwell: hovering a card over a tab head for 600ms switches
   // tabs. UX.md §6.1 / ARCHITECTURE.md §11. One tracker for the whole view —
@@ -243,7 +256,7 @@ export class TaskCenterView extends ItemView {
   // US-109q: desktop tab-overflow geometry (measured-width cache + fit state).
   readonly tabOverflow = new TabOverflowMeasure({
     visibleTabs: () => this.visibleQueryTabs(),
-    isMobileLayout: () => this.contentEl.dataset.mobileLayout === "true",
+    isMobileLayout: () => this.contentEl.dataset.mobileLayout === "true" || this.usesRail,
     findTabbar: () => this.contentEl.querySelector<HTMLElement>(".bt-tabbar"),
     requestRender: () => this.render(),
   });
@@ -332,7 +345,7 @@ export class TaskCenterView extends ItemView {
     this.contentEl.addClass("task-center-view");
     // Immediate placeholder so the tab doesn't flash blank on slow-parse vaults.
     this.contentEl.empty();
-    this.contentEl.createDiv({ cls: "bt-loading", text: tr("loading") });
+    this.contentEl.createDiv({ cls: "bt-loading", text: tr("loading") }).setAttr("role", "status");
     // US-153: a fresh open starts a new view session — no lingering completions.
     this.justCompletedIds.clear();
     await this.reloadTasks();
@@ -419,6 +432,9 @@ export class TaskCenterView extends ItemView {
     this.viewResizeObserver?.disconnect();
     this.viewResizeObserver = null;
     this.dwellTracker.reset();
+    this.scrollByView.clear();
+    this.capture = undefined;
+    this.lastSnapshot = undefined;
     this.tabDrafts.clear();
     this.expandedListAreas.clear();
     return Promise.resolve();
@@ -582,11 +598,14 @@ export class TaskCenterView extends ItemView {
     // hits — `cache.ensureAll` returns the existing flatten().
     await this.plugin.cache.forFlush();
     const all = await this.plugin.cache.ensureAll();
+    if (this.lastSnapshot === all) return;
+    this.lastSnapshot = all;
     // US-107: silently drop blank-title task lines from the board. They're
     // valid markdown (`- [ ] ⏳ 2026-04-25`) but produce no useful card.
     // Filtering here also removes them from tab counts and tree traversals.
     this.tasks = all.filter((t) => t.title.trim() !== "");
     this.api = this.plugin.api.forSnapshot(this.tasks);
+    this._taskIndex = new Map(this.tasks.map(t => [t.id, t]));
     this._effectiveTasks = [];
     this._childrenByParent = null;
   }
@@ -657,9 +676,13 @@ export class TaskCenterView extends ItemView {
 
   render() {
     const el = this.contentEl;
-    // Preserve scroll position of the body across rebuilds
-    const oldBody = el.querySelector(".bt-body");
-    const savedScrollTop = oldBody ? (oldBody as HTMLElement).scrollTop : 0;
+    const oldBody = el.querySelector<HTMLElement>(".bt-body");
+    const previous = oldBody?.dataset.scrollOwner;
+    const current = this.state.savedViewId ?? "";
+    if (previous && oldBody) this.scrollByView.set(previous, oldBody.scrollTop);
+    const savedScrollTop = this.scrollByView.get(current) ?? 0;
+    const resumeEntry = this.capture?.contains(activeDocument.activeElement) ?? false;
+    const railTop = el.querySelector(".tc-rail")?.scrollTop ?? 0;
 
     el.empty();
     el.addClass("task-center-view");
@@ -674,19 +697,27 @@ export class TaskCenterView extends ItemView {
       return;
     }
 
-    // Prebuild id→task index for O(1) parent/child lookups (§7.3).
-    this._taskIndex = new Map();
-    for (const t of this.tasks) this._taskIndex.set(t.id, t);
-    // Settings can change between renders; recomputing the layout attr is
-    // cheap and keeps the data attribute in sync without a separate hook.
     this.applyMobileLayoutAttr();
-
+    el.toggleClass("tc-with-rail", this.usesRail);
+    const rail = this.usesRail ? el.createDiv({ cls: "tc-rail" }) : null;
+    if (rail) rail.createDiv({ cls: "tc-rail-title", text: tr("design.views") });
     const header = el.createDiv({ cls: "bt-header" });
-    renderTabBar(this, header);
+    renderTabBar(this, rail ?? header);
+    if (rail) {
+      rail.scrollTop = railTop;
+      rail.querySelector(".bt-tab.active")?.scrollIntoView({ block: "nearest" });
+    }
     this.renderMobileStatusRow(header);
     renderToolbar(this, header);
 
     const body = el.createDiv({ cls: "bt-body" });
+    body.dataset.scrollOwner = current;
+    if (previous && previous !== current) body.addClass("tc-arrive");
+    if (el.dataset.mobileLayout !== "true") {
+      this.capture ??= createCapture(this);
+      body.appendChild(this.capture);
+      if (resumeEntry) this.capture.querySelector("input")?.focus({ preventScroll: true });
+    }
     if (this.tasks.length === 0) {
       this.renderOnboarding(body);
     } else {
@@ -1568,11 +1599,10 @@ export class TaskCenterView extends ItemView {
     areaIndex: number,
   ): void {
     const filter = this.getTextFilter();
-    const filtered = recomputeTopLevelInQuery(this.getEffectiveTasks().filter(filter));
+    const filtered = this.getEffectiveTasks().filter(filter);
     const expansionKey = `${this.state.savedViewId}:${areaIndex}`;
     const all = projectListArea(filtered, { ...area, limit: undefined }, this.plugin.settings.weekStartsOn, this.justCompletedIds);
-    const model = this.expandedListAreas.has(expansionKey) ? all
-      : projectListArea(filtered, area, this.plugin.settings.weekStartsOn, this.justCompletedIds);
+    const limit = this.expandedListAreas.has(expansionKey) ? undefined : area.limit;
     const cardsCls = grid ? "bt-list-grid" : "";
 
     if (area.onDrop?.clearScheduled) {
@@ -1595,7 +1625,7 @@ export class TaskCenterView extends ItemView {
     }
     this.renderAreaHead(parent, areaIndex, area, { title: this.resolveAreaHeadTitle(area), summary });
 
-    const list = model.tasks.filter((t) => t.isTopLevelInQuery);
+    const list = all.tasks.filter(t => t.isTopLevelInQuery).slice(0, limit);
     const wrap = parent.createDiv({ cls: `bt-list-view ${cardsCls}`.trim() });
     wrap.dataset.view = grid ? "grid" : "list";
     if (list.length === 0) {
@@ -1616,7 +1646,7 @@ export class TaskCenterView extends ItemView {
       return;
     }
     for (const task of list) renderCard(this, wrap, task);
-    const remaining = model.total - list.length;
+    const remaining = all.total - list.length;
     if (remaining > 0) {
       const more = parent.createEl("button", { cls: "bt-area-more", text: tr("area.more", { n: remaining }) });
       more.dataset.areaMore = String(areaIndex);

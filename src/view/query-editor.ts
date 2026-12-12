@@ -12,7 +12,7 @@ import { t as tr, getLocale } from "../i18n";
 import {
   collectAreas,
   normalizeQueryPreset,
-  parseQueryDsl,
+  parseLayoutDraft,
   stringifyQueryPreset,
 } from "../saved-views";
 import {
@@ -23,11 +23,13 @@ import {
   wrapInStack as layoutWrapInStack,
   setStackDir as layoutSetStackDir,
   reorderChild as layoutReorderChild,
+  mapAreaAt,
   type LayoutPath,
 } from "../layout-ops";
 import { isStackNode } from "../types";
 import type { AreaType, LayoutNode } from "../types";
 import { areaHandler, SELECTABLE_AREA_TYPES } from "../areas";
+import { drawLayout, renderAppearanceFields, templates } from "./designer";
 import { BottomSheet } from "./bottom-sheet";
 import { renderAreaFilterControls } from "./area-filter-controls";
 import type { TaskCenterView } from "../view";
@@ -113,15 +115,23 @@ export class QueryEditorView {
       includeManage: true,
     });
 
-    const nameSection = parent.createDiv({ cls: "bt-query-editor-section" });
+    const switcher = parent.createDiv({ cls: "tc-design-switch" });
+    const visual = switcher.createEl("button", { text: tr("design.visual") });
+    const code = switcher.createEl("button", { text: "DSL" });
+    code.dataset.action = "show-dsl";
+    const visualPanel = parent.createDiv({ cls: "tc-design-visual" });
+    const nameSection = visualPanel.createDiv({ cls: "bt-query-editor-section" });
     nameSection.dataset.areaTitleSection = "true";
     nameSection.createDiv({ cls: "bt-query-editor-section-title", text: tr("savedViews.viewName") });
     const nameInput = nameSection.createEl("input", { type: "text", cls: "tc-full-width-input" });
     nameInput.dataset.viewNameInput = "true";
     nameInput.value = this.v.activeSavedView().name;
-    nameInput.addEventListener("change", () => this.v.setActiveTabName(nameInput.value));
+    nameInput.addEventListener("change", () => {
+      this.v.setActiveTabName(nameInput.value);
+      nameInput.value = this.v.activeSavedView().name;
+    });
 
-    const layoutSection = parent.createDiv({ cls: "bt-query-editor-section" });
+    const layoutSection = visualPanel.createDiv({ cls: "bt-query-editor-section" });
     layoutSection.dataset.queryLayout = "true";
     const layout = this.v.currentQueryPresetViewConfig().layout;
     const areaCount = collectAreas(layout).length;
@@ -132,6 +142,12 @@ export class QueryEditorView {
       cls: "bt-query-editor-section-title",
       text: `${tr("savedViews.layout")} · ${tr("savedViews.layoutSummary", { count: areaCount, dir: rootDir })}`,
     });
+    const map = layoutSection.createDiv({ cls: "tc-layout-map" });
+    drawLayout(map, layout, index => this.reRenderInPlace(parent, rerender, () => {
+      this.scope = "area";
+      this.areaIndex = index;
+      this.areaTab = "filter";
+    }));
     const tree = layoutSection.createDiv({ cls: "bt-layout-tree" });
     // US-117g: 移动端不画布局（布局是桌面能力）。窄屏下布局小节退化为只读区域列表——
     // 列出各区域、整行可点进入该区域的 Area 面板改过滤；不渲染可编辑布局树与「＋添加区域」。
@@ -174,7 +190,24 @@ export class QueryEditorView {
       addArea.addEventListener("click", (e) => this.openAddAreaMenu(e, [], rerender));
     }
 
-    this.renderDslTab(parent, rerender);
+    const codePanel = parent.createDiv({ cls: "tc-design-code" });
+    const show = (editing: boolean) => {
+      visualPanel.hidden = editing;
+      codePanel.hidden = !editing;
+      visual.setAttr("aria-pressed", String(!editing));
+      code.setAttr("aria-pressed", String(editing));
+      if (editing && !codePanel.childElementCount) {
+        this.renderDslTab(codePanel, rerender, pending => {
+          visual.disabled = pending;
+          toolbar.inert = pending;
+          toolbar.toggleClass("tc-locked", pending);
+        });
+      }
+      if (!editing) codePanel.empty();
+    };
+    visual.addEventListener("click", () => show(false));
+    code.addEventListener("click", () => show(true));
+    show(false);
   }
 
   // US-109p10: Area panel — one area's own objects only.
@@ -257,6 +290,9 @@ export class QueryEditorView {
     input.value = this.v.areaTitleByIndex(areaIndex);
     input.addEventListener("change", () => this.v.setAreaTitle(areaIndex, input.value, rerender));
 
+    if (area) renderAppearanceFields(parent, area, next => {
+      this.commitDraftLayout(mapAreaAt(this.draftLayout(), areaIndex, () => next), rerender);
+    });
     const typeSection = parent.createDiv({ cls: "bt-query-editor-section" });
     typeSection.createDiv({ cls: "bt-query-editor-section-title", text: tr("savedViews.queryEditorViewType") });
     const typeRow = typeSection.createDiv({ cls: "bt-query-editor-view-row" });
@@ -330,7 +366,7 @@ export class QueryEditorView {
       }
     });
     const more = actions.createEl("button", { cls: "bt-layout-area-more" });
-    more.setAttr("aria-label", tr("savedViews.layoutDelete"));
+    more.setAttr("aria-label", tr("design.more"));
     setIcon(more.createSpan(), "more-vertical");
     more.addEventListener("click", (e) => this.openLayoutAreaMenu(e, path, rerender));
   }
@@ -420,7 +456,7 @@ export class QueryEditorView {
   }
 
   // US-109p6: DSL tab — full Query DSL direct editing.
-  private renderDslTab(parent: HTMLElement, rerender?: Rerender): void {
+  private renderDslTab(parent: HTMLElement, rerender: Rerender | undefined, lock: (pending: boolean) => void): void {
     const dslSection = parent.createDiv({ cls: "bt-query-editor-section" });
     const dslHead = dslSection.createDiv({ cls: "bt-query-editor-dsl-head" });
     dslHead.createSpan({ cls: "bt-query-editor-section-title", text: tr("savedViews.dslTitle") });
@@ -434,30 +470,69 @@ export class QueryEditorView {
     const active = this.v.activeSavedView();
     const snapshot = this.v.currentQuerySnapshot(active);
     const dslText = stringifyQueryPreset(snapshot);
-    const dslArea = dslSection.createEl("textarea", { cls: "tc-full-width-input" });
-    dslArea.rows = 8;
-    dslArea.value = dslText;
-    dslArea.dataset.queryDslInput = "true";
-    const dslError = dslSection.createDiv({ cls: "bt-query-editor-dsl-error" });
-    dslError.hide();
-
-    const dslApply = dslSection.createEl("button", {
-      text: tr("savedViews.apply"),
-      cls: "bt-query-editor-dsl-apply",
-    });
-    dslApply.addEventListener("click", () => {
+    dslSection.createDiv({ cls: "tc-design-note", text: tr("design.hint") });
+    const gallery = dslSection.createDiv({ cls: "tc-template-list" });
+    gallery.createSpan({ text: tr("design.templates") });
+    const preview = dslSection.createDiv({ cls: "tc-layout-map" });
+    preview.setAttr("aria-label", tr("design.preview"));
+    const input = dslSection.createEl("textarea", { cls: "tc-full-width-input" });
+    input.rows = 10;
+    input.value = dslText;
+    input.spellcheck = false;
+    input.dataset.queryDslInput = "true";
+    input.setAttr("aria-label", tr("savedViews.dslTitle"));
+    const status = dslSection.createDiv({ cls: "tc-design-status" });
+    status.setAttr("role", "status");
+    const actions = dslSection.createDiv({ cls: "tc-template-list" });
+    const reset = actions.createEl("button", { text: tr("design.reset") });
+    const format = actions.createEl("button", { text: tr("design.format") });
+    const apply = actions.createEl("button", { text: tr("design.apply"), cls: "bt-query-editor-dsl-apply mod-cta" });
+    const validate = () => {
+      const pending = input.value !== dslText;
+      lock(pending);
+      reset.disabled = !pending;
+      gallery.querySelectorAll("button").forEach(btn => { btn.disabled = pending; });
       try {
-        const parsed = parseQueryDsl(dslArea.value, { id: active.id, name: active.name, builtin: active.builtin, hidden: active.hidden });
-        this.v.tabDrafts.set(active.id, parsed);
-        this.v.applySavedView(parsed);
-        dslError.hide();
-        dslError.setText("");
-        this.v.refreshFilterControls(rerender);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        dslError.setText(msg);
-        dslError.show();
+        const draft = parseLayoutDraft(input.value, active);
+        drawLayout(preview, draft.view.layout);
+        status.setText(tr("savedViews.dslValid"));
+        status.removeClass("bt-query-editor-dsl-error");
+        input.setAttr("aria-invalid", "false");
+        format.disabled = false;
+        apply.disabled = !pending;
+        return draft;
+      } catch (error) {
+        preview.empty();
+        status.addClass("bt-query-editor-dsl-error");
+        status.setText(error instanceof Error ? error.message : String(error));
+        input.setAttr("aria-invalid", "true");
+        format.disabled = apply.disabled = true;
+        return null;
       }
+    };
+    for (const [label, layout] of templates()) {
+      const btn = gallery.createEl("button", { text: tr(label) });
+      btn.dataset.template = label;
+      btn.addEventListener("click", () => {
+        input.value = stringifyQueryPreset({ ...snapshot, view: { layout } });
+        validate();
+      });
+    }
+    reset.addEventListener("click", () => { input.value = dslText; validate(); });
+    format.addEventListener("click", () => {
+      if (validate()) input.value = JSON.stringify(JSON.parse(input.value), null, 2);
+      validate();
     });
+    input.addEventListener("input", validate);
+    input.addEventListener("keydown", event => {
+      if (event.isComposing || event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+      event.preventDefault();
+      apply.click();
+    });
+    apply.addEventListener("click", () => {
+      const draft = validate();
+      if (draft && this.v.activeSavedView().id === active.id) this.commitDraftLayout(draft.view.layout, rerender);
+    });
+    validate();
   }
 }

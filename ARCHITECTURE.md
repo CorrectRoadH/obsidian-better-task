@@ -1497,3 +1497,7 @@ CI 额外建议检查：
 ### 工作台呈现（US-416）
 
 [工作台契约](docs/feature/task-board/README.md)沿用现有视图投影。presentation 根据状态与相差天数决定截止提示，卡片从同一结果生成文字和样式。原生按钮接管空格和回车，点击仍交给 toggleDone。设置样式只作用于插件设置内容。无需迁移笔记、视图或 CLI 参数。
+
+### 视图编辑与快照复用（US-109p12、US-417）
+
+沿用 QueryPreset 与 tabDrafts。编辑器只暂存未应用的文本，应用前使用 parseQueryDsl 严格校验并只取 view，名称、ID、内置和隐藏标记由当前视图管理。模板同样经过解析。工作台按缓存返回的数组引用复用任务树，换快照就失效。滚动位置按视图 ID 存在当前面板，关闭即释放。列表统计与展示共用一次完整投影，再按顶层条数截取。详见[自定义视图](docs/feature/task-board/use-case/customize.md)。

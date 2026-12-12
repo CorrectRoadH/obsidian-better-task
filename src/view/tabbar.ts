@@ -37,7 +37,7 @@ export function renderTabBar(v: TaskCenterView, parent: HTMLElement): void {
   //    see scheduleTabOverflowMeasure) caps how many leading tabs fit so the
   //    bar never scrolls horizontally; the rest go into the "更多" button.
   // ⌃1–⌃9 map to the first 9 of `visibleQueryTabs()` regardless of the split.
-  const visibleCount = mobileLayout
+  const visibleCount = mobileLayout || v.usesRail
     ? tabs.length
     : (v.tabOverflow.fittedCount ?? tabs.length);
   const visibleTabs = tabs.slice(0, visibleCount);
@@ -123,7 +123,7 @@ export function renderTabBar(v: TaskCenterView, parent: HTMLElement): void {
 
   // US-109q: desktop width-driven overflow runs after layout — measure which
   // tabs actually fit and collapse the rest into "更多". Mobile pans instead.
-  if (!mobileLayout) {
+  if (!mobileLayout && !v.usesRail) {
     v.tabOverflow.measure(bar);
   }
 }
@@ -146,9 +146,24 @@ function renderTabButton(v: TaskCenterView, bar: HTMLElement, view: QueryPreset,
   if (dirty) {
     label.createSpan({ text: "•", cls: "bt-tab-dirty-dot" });
   }
-  const count = countForSavedView(v, view);
-  if (count > 0) {
-    btn.createSpan({ text: String(count), cls: "bt-tab-count" });
+  // Counts are only visible in management and overflow menus.
+  btn.tabIndex = 0;
+  btn.setAttr("role", "button");
+  btn.setAttr("aria-pressed", String(active));
+  btn.addEventListener("keydown", event => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    event.stopPropagation();
+    v.activateSavedView(view);
+  });
+  if (v.usesRail) {
+    const icon = btn.createSpan({ cls: "tc-nav-icon" });
+    const icons: Record<string, string> = {
+      "preset-today": "sun", "preset-week": "calendar-range", "preset-month": "calendar-days",
+      "preset-todo": "list-todo", "preset-completed": "check-circle", "preset-unscheduled": "inbox", "preset-dropped": "archive",
+    };
+    setIcon(icon, icons[view.id] ?? "layout-dashboard");
+    btn.prepend(icon);
   }
   if (!mobileLayout && index < 9) {
     btn.createSpan({ text: `⌃${index + 1}`, cls: "bt-hotkey" });
@@ -214,8 +229,7 @@ function renderTabButton(v: TaskCenterView, bar: HTMLElement, view: QueryPreset,
       dt.dropEffect = "move";
       // Show insertion indicator based on cursor position
       const rect = btn.getBoundingClientRect();
-      const mid = rect.left + rect.width / 2;
-      const isAfter = e.clientX > mid;
+      const isAfter = v.usesRail ? e.clientY > rect.top + rect.height / 2 : e.clientX > rect.left + rect.width / 2;
       // Clear all indicators first
       bar.findAll(".bt-tab").forEach((el) => {
         el.removeClass("bt-tab-drop-before", "bt-tab-drop-after");
@@ -242,8 +256,7 @@ function renderTabButton(v: TaskCenterView, bar: HTMLElement, view: QueryPreset,
       const draggedId = dt.getData("text/tab-id");
       if (draggedId === view.id) return;
       const rect = btn.getBoundingClientRect();
-      const mid = rect.left + rect.width / 2;
-      const isAfter = e.clientX > mid;
+      const isAfter = v.usesRail ? e.clientY > rect.top + rect.height / 2 : e.clientX > rect.left + rect.width / 2;
       const presets = v.plugin.settings.queryPresets;
       const targetIndex = presets.findIndex((p) => p.id === view.id);
       if (targetIndex === -1) return;

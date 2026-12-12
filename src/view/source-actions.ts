@@ -11,7 +11,7 @@ import type { EffectiveTask } from "../task-tree";
 import { t as tr } from "../i18n";
 import { todayISO, addDays } from "../dates";
 import { isMobileMode } from "../platform";
-import { QuickAddModal } from "../quickadd";
+import { QuickAddModal, parseQuickAdd } from "../quickadd";
 import { openTaskSourceEditShell } from "./source-dialog";
 import { markdownSourceOpenState } from "./source-open-state";
 
@@ -115,23 +115,64 @@ export function openContextMenu(v: TaskCenterView, e: MouseEvent, task: Effectiv
   m.showAtMouseEvent(e);
 }
 
+function quickAddApi(v: TaskCenterView) {
+  return new Proxy(v.api, {
+    get(target, key, receiver) {
+      if (key !== "add") return Reflect.get(target, key, receiver) as unknown;
+      return async (...args: Parameters<typeof target.add>) => {
+        const result = await target.add(...args);
+        v.undoStack.push({ label: "quick add", ops: [{
+          path: result.path, line: result.line, before: [], after: [result.created],
+        }] });
+        return result;
+      };
+    },
+  });
+}
+
 export function openQuickAdd(v: TaskCenterView): void {
   new QuickAddModal(
     v.app,
-    new Proxy(v.api, {
-      get(target, key, receiver) {
-        if (key !== "add") return Reflect.get(target, key, receiver) as unknown;
-        return async (...args: Parameters<typeof target.add>) => {
-          const result = await target.add(...args);
-          v.undoStack.push({ label: "quick add", ops: [{
-            path: result.path, line: result.line, before: [], after: [result.created],
-          }] });
-          return result;
-        };
-      },
-    }),
+    quickAddApi(v),
     () => v.scheduleRefresh(),
     v.plugin.settings,
     v.collectKnownTags(),
   ).open();
+}
+
+// @concord-code
+// @concord-implements docs/feature/task-board/use-case/customize.md#browse
+export function createCapture(v: TaskCenterView): HTMLElement {
+  const row = createDiv({ cls: "tc-capture" });
+  const input = row.createEl("input", { type: "text" });
+  input.placeholder = tr("design.capture");
+  input.setAttr("aria-label", input.placeholder);
+  const send = row.createEl("button", { text: "↵" });
+  send.setAttr("aria-label", tr("toolbar.add"));
+  const message = row.createSpan({ cls: "tc-capture-message" });
+  message.setAttr("role", "status");
+  const submit = async () => {
+    const raw = input.value.trim();
+    if (!raw || send.disabled) return;
+    send.disabled = input.readOnly = true;
+    try {
+      await quickAddApi(v).add({ ...parseQuickAdd(raw), stampCreated: v.plugin.settings.stampCreated ?? true });
+      input.value = "";
+      message.setText(tr("design.saved"));
+      v.scheduleRefresh();
+    } catch (error) {
+      message.setText(error instanceof Error ? error.message : String(error));
+      message.addClass("is-error");
+    } finally {
+      send.disabled = input.readOnly = false;
+    }
+  };
+  input.addEventListener("input", () => { message.empty(); message.removeClass("is-error"); });
+  input.addEventListener("keydown", event => {
+    if (event.isComposing || event.key !== "Enter" || event.repeat) return;
+    event.preventDefault();
+    void submit();
+  });
+  send.addEventListener("click", () => void submit());
+  return row;
 }

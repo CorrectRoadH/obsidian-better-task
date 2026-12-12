@@ -35,6 +35,70 @@ describe("Board closure regressions", () => {
     await obsidianPage.resetVault(VAULT);
   });
 
+  // @use-case docs/feature/task-board/use-case/customize.md#layout
+  // @use-case docs/feature/task-board/use-case/customize.md#dsl
+  it("US-109p12: visual and DSL edits share a draft, invalid code cannot replace it", async () => {
+    await fixture();
+    await $('[data-action="edit-current-view-dsl"]').click();
+    await $('button[data-preview-area="0"]').click();
+    await $('[data-area-tab="appearance"]').click();
+    await browser.execute(() => {
+      const limit = document.querySelector<HTMLInputElement>('[data-design-field="limit"]')!;
+      limit.value = "4";
+      limit.dispatchEvent(new Event("change"));
+    });
+    await $('[data-action="back-to-tab"]').click();
+    await $('[data-action="show-dsl"]').click();
+    const input = $("[data-query-dsl-input]");
+    expect(JSON.parse(await input.getValue()).view.layout.children[0].limit).toBe(4);
+    await browser.execute(() => {
+      const el = document.querySelector<HTMLTextAreaElement>("[data-query-dsl-input]")!;
+      el.value = "{";
+      el.dispatchEvent(new Event("input"));
+    });
+    await expect($(".bt-query-editor-dsl-apply")).not.toBeEnabled();
+    await $(".tc-template-list:last-child button:first-child").click();
+    await $('[data-template="design.split"]').click();
+    await expect($(".tc-map-row [data-preview-area='1']")).toExist();
+    await mkdir("test/e2e/screenshots", { recursive: true });
+    await browser.saveScreenshot("test/e2e/screenshots/design-split.png");
+    await $(".bt-query-editor-dsl-apply").click();
+    await expect($("button[data-preview-area='1']")).toExist();
+    const result = await browser.executeObsidian(({ app }) => {
+      const v = app.workspace.getLeavesOfType("task-center-board")[0].view as any;
+      return [v.state.savedViewId, v.effectiveSavedView().view.layout.dir, v.activeSavedView().view.layout.dir];
+    });
+    expect(result).toEqual(["closure-a", "row", "col"]);
+    await browser.keys("Escape");
+  });
+
+  // @use-case docs/feature/task-board/use-case/customize.md#browse
+  it("US-417: unchanged snapshots reuse the tree, wide navigation preserves quick entry", async () => {
+    await fixture();
+    await $(".tc-capture input").setValue("unfinished");
+    const reused = await browser.executeObsidian(async ({ app }) => {
+      const v = app.workspace.getLeavesOfType("task-center-board")[0].view as any;
+      await v.reloadTasks();
+      const tree = v.getEffectiveTasks();
+      await v.reloadTasks();
+      v.contentEl.style.width = "1200px";
+      v.render();
+      return tree === v.getEffectiveTasks();
+    });
+    expect(reused).toBe(true);
+    try {
+      await $('.tc-rail [data-tab-id="closure-b"]').click();
+      await expect($(".tc-capture input")).toHaveValue("unfinished");
+      await expect($(".tc-rail .bt-tab.active")).toHaveAttribute("data-tab-id", "closure-b");
+      await mkdir("test/e2e/screenshots", { recursive: true });
+      await browser.saveScreenshot("test/e2e/screenshots/design-rail.png");
+      await $(".tc-rail-toggle").click();
+      await expect($(".tc-rail")).not.toExist();
+    } finally {
+      await browser.execute(() => document.querySelector<HTMLElement>(".task-center-view")?.style.removeProperty("width"));
+    }
+  });
+
   it("US-720b / US-303: expands only this area and shows totals before limiting", async () => {
     await fixture();
     await expect($('[data-area-more="0"]')).toHaveText(/2/);

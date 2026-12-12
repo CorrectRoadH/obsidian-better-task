@@ -638,6 +638,13 @@ export function parseQueryDsl(
   } as unknown as QueryPreset);
 }
 
+// @concord-code
+// @concord-implements docs/feature/task-board/use-case/customize.md#dsl
+export function parseLayoutDraft(text: string, active: QueryPreset): QueryPreset {
+  const { view } = parseQueryDsl(text, active);
+  return normalizeQueryPreset({ ...active, view });
+}
+
 /**
  * Builtin QueryPreset factory — produces the 7 default presets
  * matching VAL-GUI-003: 今日, 本周, 本月, TODO, 未排期, 已完成, 已放弃.

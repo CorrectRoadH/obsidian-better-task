@@ -96,7 +96,7 @@ export async function openTaskSourceEditShell(
   const header = dialog.createDiv({ cls: "task-center-source-edit-header" });
   header.createDiv({
     cls: "task-center-source-edit-title",
-    text: tr("sourceEdit.title"),
+    text: task.title || tr("sourceEdit.title"),
   });
   header.createDiv({
     cls: "task-center-source-edit-path",

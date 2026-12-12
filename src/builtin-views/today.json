@@ -31,8 +31,7 @@
             "time": {
               "scheduled": "today"
             }
-          },
-          "limit": 3
+          }
         },
         {
           "type": "list",

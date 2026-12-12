@@ -36,6 +36,14 @@ export function renderToolbar(v: TaskCenterView, parent: HTMLElement): void {
     mobileFilters.dataset.mobileAction = "filters";
     mobileFilters.addEventListener("click", () => v.openQueryControlsSheet());
   } else {
+    if (v.contentEl.dataset.paneLayout === "wide") {
+      const toggle = mainRow.createEl("button", { cls: "tc-rail-toggle" });
+      setIcon(toggle, "panel-left");
+      toggle.setAttr("aria-label", tr("design.rail"));
+      toggle.setAttr("aria-expanded", String(v.usesRail));
+      toggle.addEventListener("click", () => v.toggleRail());
+      if (v.usesRail) mainRow.createSpan({ cls: "tc-view-name", text: v.activeSavedView().name });
+    }
     renderSavedViewsToolbar(v, subRow);
   }
 
