@@ -37,7 +37,7 @@ export function renderWeek(
   const weekStartsOn = areaWeekStartsOn(area, v.plugin.settings.weekStartsOn);
   v.renderAreaHead(parent, areaIndex, area, {
     title: v.resolveAreaHeadTitle(area),
-    renderNav: (host) => v.renderRangeNav(host, weekStartsOn),
+    renderNav: (host) => v.renderRangeNav(host, "week", weekStartsOn),
   });
   const today = todayISO();
   const days = buildWeekDays(v.state.anchorISO, weekStartsOn);
@@ -161,7 +161,7 @@ export function renderMonth(
   const weekStartsOn = areaWeekStartsOn(area, v.plugin.settings.weekStartsOn);
   v.renderAreaHead(parent, areaIndex, area, {
     title: v.resolveAreaHeadTitle(area),
-    renderNav: (host) => v.renderRangeNav(host, weekStartsOn),
+    renderNav: (host) => v.renderRangeNav(host, "month", weekStartsOn),
   });
   const today = todayISO();
   const { first, last, gridStart, gridDays } = buildMonthGrid(

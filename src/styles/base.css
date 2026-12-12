@@ -23,3 +23,23 @@
   /* anchor for the full-view upgrade gate overlay (US-415) */
   position: relative;
 }
+
+:is(.task-center-view, .task-center-modal, .task-center-bottom-sheet, .task-center-settings)
+  :is(button, [tabindex], a):focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+.task-center-settings .setting-item-heading {
+  padding-block: 12px 6px;
+  margin-top: 12px;
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+}
+.task-center-settings .setting-item-description {
+  max-width: 64ch;
+  line-height: 1.55;
+}
+.task-center-settings .setting-item-control {
+  flex-wrap: wrap;
+  gap: 6px;
+}

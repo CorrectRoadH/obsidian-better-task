@@ -15,7 +15,7 @@
   min-height: var(--tc-week-min-height, 50vh);
 }
 .task-center-view .bt-week-col {
-  background: var(--background-secondary);
+  background: var(--tc-panel);
   border-radius: var(--radius-m);
   padding: 6px;
   display: flex;
@@ -48,8 +48,8 @@
 }
 .task-center-view .bt-week-stats {
   margin-left: auto;
-  color: var(--text-faint);
-  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  font-size: var(--tc-caption);
 }
 .task-center-view .bt-week-list {
   display: flex;
@@ -126,6 +126,8 @@
   cursor: pointer;
 }
 .task-center-view:not([data-mobile-layout="true"]) .bt-month-cell.selected {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
   background: color-mix(in srgb, var(--interactive-accent) 12%, var(--background-secondary));
 }
 .task-center-view:not([data-mobile-layout="true"]) .bt-month-day-panel {
@@ -182,7 +184,7 @@
   margin-top: 4px;
 }
 .task-center-view .bt-month-cell {
-  background: var(--background-secondary);
+  background: var(--tc-panel);
   min-height: 86px;
   padding: 4px;
   border-radius: var(--radius-m);
@@ -340,6 +342,7 @@
      累叠时（四象限 / 今日三组的手风琴）多个 sticky 头会在顶部相互重叠成一坨。 */
 }
 .task-center-view .bt-area-head-title {
+  text-transform: uppercase;
   /* US-511 fix: 标题用 0-grow，只占自身宽度（过长才 shrink+省略号）。让 week/month
      的日期导航紧贴标题成组在左，而不是被 flex:1 的标题撑开、挤到最右和编辑按钮黏在一起。
      编辑按钮(.bt-area-head-right)自己的 margin-left:auto 仍把它推到最右。 */
@@ -348,11 +351,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
 }
 .task-center-view .bt-area-head-right {
   display: flex;
@@ -544,7 +545,17 @@
 }
 
 /* US-303 / US-720b: quiet, wrapping totals and an explicit area-local expander. */
+.task-center-view .bt-area-count {
+  white-space: nowrap;
+  margin-inline-end: 4px;
+  padding: 1px 7px;
+  border-radius: var(--tc-radius-pill);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+}
 .task-center-view .bt-area-summary {
+  line-height: 1.7;
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
   white-space: normal;

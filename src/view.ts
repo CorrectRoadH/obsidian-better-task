@@ -13,13 +13,11 @@ import { formatMinutes } from "./parser";
 import { TaskCenterApi } from "./api";
 import {
   todayISO,
-  fromISO,
   addDays,
   shiftMonth,
   startOfWeek,
   startOfMonth,
   isoWeekNumber,
-  pad,
 } from "./dates";
 import { t as tr } from "./i18n";
 import { animateOut } from "./anim";
@@ -759,42 +757,41 @@ export class TaskCenterView extends ItemView {
 
   // ---------- Header ----------
 
-  // UX.md §3.0: the time-range selector belongs to the time-axis views
-  // (week / month), not the global toolbar. On desktop it is rendered by the
-  // week / month component itself (see renderWeek / renderMonth) so the
-  // toolbar can collapse to a single row (search + filter chips). On mobile
-  // the two-row rule (§6.2) keeps the date nav in the toolbar's first row.
-  // `data-action="nav-*"` is the stable e2e selector regardless of where the
-  // nav lives in the DOM.
-  renderRangeNav(parent: HTMLElement, weekStartsOn: 0 | 1 = this.plugin.settings.weekStartsOn) {
-    if (this.state.tab !== "week" && this.state.tab !== "month") return;
+  // @concord-code
+  // @concord-implements docs/feature/task-board/README.md
+  renderRangeNav(parent: HTMLElement, unit: "week" | "month", weekStartsOn: 0 | 1) {
     const nav = parent.createDiv({ cls: "bt-nav" });
-    const prev = nav.createEl("button", { text: "◀" });
+    const prev = nav.createEl("button");
+    setIcon(prev, "chevron-left");
+    prev.setAttr("aria-label", unit === "week" ? tr("toolbar.prevWeek") : tr("toolbar.prevMonth"));
     prev.dataset.action = "nav-prev";
     const todayLabel =
-      this.state.tab === "week"
+      unit === "week"
         ? tr("toolbar.weekNo", { n: isoWeekNumber(this.state.anchorISO) })
         : tr("toolbar.monthNo", { n: Number(this.state.anchorISO.slice(5, 7)) });
     const today = nav.createEl("button", { text: todayLabel });
+    today.setAttr("aria-label", tr("toolbar.today"));
     today.dataset.action = "nav-today";
-    const next = nav.createEl("button", { text: "▶" });
+    const next = nav.createEl("button");
+    setIcon(next, "chevron-right");
+    next.setAttr("aria-label", unit === "week" ? tr("toolbar.nextWeek") : tr("toolbar.nextMonth"));
     next.dataset.action = "nav-next";
     const label = nav.createSpan({ cls: "bt-nav-label" });
-    label.setText(this.navLabel(weekStartsOn));
+    label.setText(this.navLabel(unit, weekStartsOn));
     // US-109p9: week / month no longer carry a bespoke filter chip here. Their
     // filter / summary / title edit entry is the shared area head 编辑 button
     // (renderAreaHead), same as list / grid.
 
     prev.addEventListener("click", () => {
       this.state.anchorISO =
-        this.state.tab === "week"
+        unit === "week"
           ? addDays(this.state.anchorISO, -7)
           : shiftMonth(this.state.anchorISO, -1);
       this.render();
     });
     next.addEventListener("click", () => {
       this.state.anchorISO =
-        this.state.tab === "week"
+        unit === "week"
           ? addDays(this.state.anchorISO, 7)
           : shiftMonth(this.state.anchorISO, 1);
       this.render();
@@ -1021,17 +1018,10 @@ export class TaskCenterView extends ItemView {
     return null;
   }
 
-  private navLabel(weekStartsOn: 0 | 1 = this.plugin.settings.weekStartsOn): string {
-    if (this.state.tab === "week") {
-      const start = startOfWeek(this.state.anchorISO, weekStartsOn);
-      const end = addDays(start, 6);
-      // Compact MM-DD → MM-DD; the year is already implied by the week button.
-      return `${start.slice(5)} → ${end.slice(5)}`;
-    } else if (this.state.tab === "month") {
-      const d = fromISO(this.state.anchorISO);
-      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
-    }
-    return "";
+  private navLabel(unit: "week" | "month", weekStartsOn: 0 | 1): string {
+    if (unit === "month") return this.state.anchorISO.slice(0, 7);
+    const start = startOfWeek(this.state.anchorISO, weekStartsOn);
+    return `${start.slice(5)} → ${addDays(start, 6).slice(5)}`;
   }
 
   // ---------- Week ----------
@@ -1603,7 +1593,7 @@ export class TaskCenterView extends ItemView {
       summary.push(tr("area.actualTotal", { duration: formatMinutes(totals.actual) })
         + (totals.percent === null ? "" : tr("area.percent", { n: totals.percent })));
     }
-    this.renderAreaHead(parent, areaIndex, area, { title: this.resolveAreaHeadTitle(area), summary: summary.join(" · ") });
+    this.renderAreaHead(parent, areaIndex, area, { title: this.resolveAreaHeadTitle(area), summary });
 
     const list = model.tasks.filter((t) => t.isTopLevelInQuery);
     const wrap = parent.createDiv({ cls: `bt-list-view ${cardsCls}`.trim() });
@@ -1707,13 +1697,18 @@ export class TaskCenterView extends ItemView {
     parent: HTMLElement,
     areaIndex: number,
     area: AreaConfig,
-    opts: { title: string; summary?: string; renderNav?: (host: HTMLElement) => void },
+    opts: { title: string; summary?: string[]; renderNav?: (host: HTMLElement) => void },
   ): void {
     parent.addClass("bt-has-head");
     const head = parent.createDiv({ cls: "bt-area-head" });
     head.dataset.areaHead = String(areaIndex);
     if (opts.title) head.createSpan({ cls: "bt-area-head-title", text: opts.title });
-    if (opts.summary) head.createSpan({ cls: "bt-area-summary", text: opts.summary });
+    if (opts.summary) {
+      const summary = head.createSpan({ cls: "bt-area-summary" });
+      const [count, ...durations] = opts.summary;
+      summary.createSpan({ cls: "bt-area-count", text: count });
+      summary.append(" " + durations.join(" · "));
+    }
     // week/month 把日期导航（「功能」）放进同一行 head，不再单独占一行。
     if (opts.renderNav) {
       const nav = head.createDiv({ cls: "bt-area-head-nav" });
@@ -2231,6 +2226,9 @@ export class TaskCenterView extends ItemView {
     if (Platform.isMobile) return;
     const focused = activeDocument.activeElement;
     if (focused instanceof HTMLElement && (focused.isContentEditable || focused.matches("input, textarea, select"))) return;
+
+    // Native buttons dispatch their own click. Do not also act on the selected card.
+    if (focused instanceof HTMLElement && focused.matches("button") && (e.key === " " || e.key === "Enter")) return;
 
     // US-109q: Esc closes the desktop overflow tabs dropdown.
     if (e.key === "Escape" && this.overflowTabsMenuOpen) {

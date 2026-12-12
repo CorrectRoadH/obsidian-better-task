@@ -5,8 +5,8 @@
      (overdue / near-deadline) carry their colour via a soft background tint +
      the deadline pill text instead of a left bar (UX.md §「颜色不是唯一信号」). */
   border: 1px solid var(--background-modifier-border);
-  border-radius: 6px;
-  padding: 7px 10px;
+  border-radius: var(--tc-surface-radius);
+  padding: 9px 11px;
   font-size: 12px;
   cursor: grab;
   touch-action: pan-y;
@@ -72,6 +72,12 @@
 .task-center-view .bt-check {
   flex: 0 0 auto;
   cursor: pointer;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  padding: 0;
+  font-size: 17px;
+  line-height: 1;
   width: 18px;
   height: 18px;
   text-align: center;
@@ -90,9 +96,9 @@
 .task-center-view .bt-card-title {
   flex: 1;
   min-width: 0;
-  font-weight: 500;
-  font-size: 12px;
-  line-height: 1.4;
+  font-weight: var(--font-medium, 500);
+  font-size: var(--font-ui-small, 13px);
+  line-height: 1.45;
   word-break: break-word;
   cursor: pointer;
   padding: 0;
@@ -111,34 +117,49 @@
   min-width: 0;
 }
 .task-center-view .bt-card-tags {
-  margin-top: 3px;
-  margin-left: 22px;
+  margin-top: 5px;
+  margin-left: 24px;
 }
 .task-center-view .bt-task-tag {
   max-width: 100%;
   padding: 1px 5px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--tc-radius-pill);
+  border-radius: var(--radius-s);
   background: var(--background-secondary);
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: var(--tc-caption);
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
 .task-center-view .bt-card-meta {
-  margin-top: 3px;
-  margin-left: 22px;
+  margin-top: 5px;
+  margin-left: 24px;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 8px;
-  font-size: 10px;
+  gap: 3px 10px;
+  font-size: var(--tc-caption);
   color: var(--text-muted);
 }
 .task-center-view .bt-meta-est { color: var(--text-muted); }
-.task-center-view .bt-meta-deadline { color: var(--color-orange); }
+.task-center-view :is(.bt-meta-deadline, .bt-meta-sched) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.task-center-view :is(.bt-meta-deadline, .bt-meta-sched) svg {
+  display: block;
+  width: 13px;
+  height: 13px;
+}
+.task-center-view .bt-overdue .bt-meta-deadline { color: var(--color-red); font-weight: 600; }
+.task-center-view .bt-near-deadline .bt-meta-deadline { color: var(--color-orange); font-weight: 600; }
+.task-center-view .bt-check-done { color: var(--color-green); }
+.task-center-view .bt-card:focus-within { border-color: var(--interactive-accent); }
 .task-center-view .bt-meta-actual { color: var(--color-green); }
 .task-center-view .bt-meta-sched { color: var(--color-blue); }
-.task-center-view .bt-meta-path { color: var(--text-faint); font-size: 9px; }
+.task-center-view .bt-meta-path { color: var(--text-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* US-515: compact outlines optimize for scanning. Source remains available
  * through the card action and appears on hover/selection when context matters. */

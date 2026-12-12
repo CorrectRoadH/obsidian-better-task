@@ -16,6 +16,7 @@ export class TaskCenterSettingTab extends PluginSettingTab {
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
+    containerEl.addClass("task-center-settings");
     new Setting(containerEl).setName(tr("settings.header")).setHeading();
 
     // US-118: removed legacy Inbox path / grouping tag settings. Quick Add

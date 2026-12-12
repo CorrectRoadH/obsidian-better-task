@@ -169,9 +169,8 @@
   .task-center-view[data-mobile-layout="true"] .bt-card-tags,
   .task-center-view[data-mobile-layout="true"] .bt-card-meta,
   .task-center-view[data-mobile-layout="true"] .bt-card-children {
-    /* Was 34px — the deep indent left a wide empty gutter that read as "too much
-       padding". 24px still clears the check circle while tightening the card. */
-    margin-left: 24px;
+    /* 32px control, -4px leading margin and 8px gap align with the title. */
+    margin-left: 36px;
   }
 
   /* The note path (Daily/xxx.md) is pure noise on a phone — the detail sheet already

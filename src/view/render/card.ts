@@ -6,7 +6,8 @@
 // swipeAction / openSubtreeSheet / statusIcon 为模块内部实现。后续可收窄为
 // CardRenderPort + PresentationCtx。
 
-import { Notice, Platform } from "obsidian";
+import { deadlineRisk } from "../presentation";
+import { Notice, Platform, setIcon } from "obsidian";
 import type { TaskCenterView } from "../../view";
 import type { ParsedTask } from "../../types";
 import type { EffectiveTask } from "../../task-tree";
@@ -28,6 +29,8 @@ function statusIcon(s: string): string {
   return "○";
 }
 
+// @concord-code
+// @concord-implements docs/feature/task-board/README.md
 export function renderCard(
   v: TaskCenterView,
   parent: HTMLElement,
@@ -39,33 +42,22 @@ export function renderCard(
   if (v.contentEl.dataset.mobileLayout !== "true") card.draggable = true;
   if (v.state.selectedTaskId === t.id) card.addClass("selected");
 
-  // US-115: deadline 已过 → red (`bt-overdue`); 3 days or fewer → yellow
-  // (`bt-near-deadline`). Both a CSS hook AND a data attribute so e2e
-  // selectors can read `[data-overdue]` / `[data-near-deadline]` per
-  // ARCHITECTURE.md §8.6 (CSS class names are not part of the contract).
-  // see USER_STORIES.md
-  //
-  // Only annotate active (todo) tasks. A done / dropped task that happens
-  // to have a past deadline shouldn't render with the urgency styling — its
-  // outcome is already settled.
-  if (t.effectiveDeadline && t.effectiveStatus === "todo") {
-    const today = todayISO();
-    const dd = daysBetween(today, t.effectiveDeadline);
-    if (dd < 0) {
-      card.addClass("bt-overdue");
-      card.dataset.overdue = "true";
-    } else if (dd <= 3) {
-      card.addClass("bt-near-deadline");
-      card.dataset.nearDeadline = "true";
-    }
+  const risk = t.effectiveDeadline ? deadlineRisk(t.effectiveStatus, daysBetween(todayISO(), t.effectiveDeadline)) : null;
+  if (risk === "overdue") {
+    card.addClass("bt-overdue");
+    card.dataset.overdue = "true";
+  } else if (risk === "soon") {
+    card.addClass("bt-near-deadline");
+    card.dataset.nearDeadline = "true";
   }
 
-  // Title row
   const titleRow = card.createDiv({ cls: "bt-card-title-row" });
-  const check = titleRow.createDiv({ cls: "bt-check" });
+  const check = titleRow.createEl("button", { cls: "bt-check" });
+  check.type = "button";
   check.addClass(`bt-check-${t.effectiveStatus}`);
   check.setText(statusIcon(t.effectiveStatus));
-  check.title = "Toggle done (space)";
+  check.title = t.effectiveStatus === "done" ? tr("ctx.markTodo") : tr("ctx.markDone");
+  check.setAttr("aria-label", `${check.title} · ${t.title}`);
   check.addEventListener("click", (e) => {
     void (async () => {
       e.stopPropagation();
@@ -89,14 +81,21 @@ export function renderCard(
   // task #43: route est/act labels through tr() so a CN session reads
   // "预估 30m / 实际 25m" instead of the raw English literals.
   if (t.estimate) meta.createSpan({ text: tr("meta.est", { dur: formatMinutes(t.estimate) }), cls: "bt-meta-est" });
-  if (t.effectiveDeadline) meta.createSpan({ text: `📅${t.effectiveDeadline}`, cls: "bt-meta-deadline" });
+  if (t.effectiveDeadline) {
+    const due = meta.createSpan({ cls: "bt-meta-deadline" });
+    const label = risk === "overdue" ? tr("meta.overdue") : risk === "soon" ? tr("meta.soon") : tr("meta.due");
+    setIcon(due.createSpan(), "calendar-clock");
+    due.createSpan({ text: `${label} ${t.effectiveDeadline}` });
+  }
   if (t.actual) meta.createSpan({ text: tr("meta.act", { dur: formatMinutes(t.actual) }), cls: "bt-meta-actual" });
   // US-150: hide the `⏳ {date}` badge when the card is rendered in a
   // column whose day already implies it. Otherwise (unscheduled pool /
   // completed view / etc.) the badge stays — date isn't implied by
   // position there, and the user needs to see when it was scheduled.
   if (t.effectiveScheduled && t.effectiveScheduled !== contextDate) {
-    meta.createSpan({ text: `⏳${t.effectiveScheduled}`, cls: "bt-meta-sched" });
+    const scheduled = meta.createSpan({ cls: "bt-meta-sched" });
+    setIcon(scheduled.createSpan(), "calendar-days");
+    scheduled.createSpan({ text: `${tr("meta.scheduled")} ${t.effectiveScheduled}` });
   }
   const path = meta.createSpan({ text: compactPath(t.path), cls: "bt-meta-path" });
   path.title = t.path;
@@ -215,7 +214,7 @@ function renderSubcard(
   check.addClass(`bt-sub-check-${c.effectiveStatus}`);
   check.dataset.cardAction = "done";
   check.title = c.effectiveStatus === "done" ? tr("ctx.markTodo") : tr("ctx.markDone");
-  check.setAttr("aria-label", check.title);
+  check.setAttr("aria-label", `${check.title} · ${c.title}`);
   const toggleInPlace = (e: Event) => {
     void (async () => {
       e.stopPropagation();

@@ -286,6 +286,26 @@ describe("Task Center — 看板基础 (US-101/107/115)", function () {
     expect(todayCard.tagsAreBelowTitle).toBe(true);
   });
 
+  // @feature docs/feature/task-board/README.md
+  it("US-416: keyboard toggles the focused task and clears its deadline warning", async function () {
+    await writeAndWait("Tasks/US416.md", `- [ ] Keyboard task ⏳ ${todayISO()} 📅 ${offsetISO(-1)}\n`);
+    await browser.executeObsidianCommand("task-center:open");
+    await forFlush();
+    await $('[data-tab="today"]').click();
+    const card = '[data-view="today"] [data-task-id="Tasks/US416.md:L1"]';
+    const control = `${card} button.bt-check`;
+    await $(control).waitForDisplayed();
+    await expect($(control)).toHaveAttribute("aria-label", /Keyboard task/);
+    await expect($(`${card} .bt-meta-deadline`)).toHaveText(/Overdue|逾期/);
+    for (const key of ["Space", "Enter"]) {
+      await browser.execute((selector: string) => document.querySelector<HTMLElement>(selector)!.focus(), control);
+      await browser.keys(key);
+      const state = key === "Space" ? ".done" : ".bt-overdue";
+      await $(`${card}${state}`).waitForExist();
+      if (key === "Space") await expect($(`${card} .bt-meta-deadline`)).not.toHaveText(/Overdue|逾期/);
+    }
+  });
+
   // US-152 / US-153: completing a card in a todo-only view does NOT remove it
   // immediately — it lingers in its done state (muted, ✔, no line-through,
   // data-just-completed) until the view is re-entered, then disappears.

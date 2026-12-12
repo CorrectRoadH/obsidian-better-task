@@ -28,3 +28,13 @@ test("US-303: area totals exclude missing values and ratio uses paired durations
   assert.deepEqual(summarizeAreaTasks([{ estimate: 60, actual: 30, effectiveStatus: "todo" }]), { count: 1, estimate: 60, actual: 30, hasDone: false, percent: 50 });
   assert.equal(summarizeAreaTasks([{ estimate: 0, actual: 5, effectiveStatus: "done" }]).percent, null);
 });
+
+// @feature docs/feature/task-board/README.md
+test("US-416: only open tasks carry deadline warnings through day three", async () => {
+  const { deadlineRisk } = await mod();
+  assert.deepEqual([-1, 0, 3, 4].map(days => deadlineRisk("todo", days)), ["overdue", "soon", "soon", null]);
+  for (const status of ["done", "dropped", "in_progress"]) {
+    assert.equal(deadlineRisk(status, -1), null);
+    assert.equal(deadlineRisk(status, 0), null);
+  }
+});

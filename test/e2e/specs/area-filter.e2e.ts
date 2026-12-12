@@ -138,6 +138,13 @@ describe("US-109z2 area filter editor", function () {
     await browser.saveScreenshot("test/e2e/screenshots/dsl-calendar-first-day.png");
     await browser.execute(() => document.querySelector(".bt-area-drop")?.scrollIntoView());
     await browser.saveScreenshot("test/e2e/screenshots/dsl-calendar-drop.png");
+    // US-102: the month area keeps its own navigation unit beside a week.
+    const monthHead = '[data-area-head="1"]';
+    await expect($(`${monthHead} .bt-nav-label`)).toHaveText("2026-05");
+    await $(`${monthHead} [data-action="nav-next"]`).click();
+    await expect($(`${monthHead} .bt-nav-label`)).toHaveText("2026-06");
+    await $(`${monthHead} [data-action="nav-prev"]`).click();
+    await expect($('[data-area-head="0"] .bt-nav-label')).toHaveText("05-03 → 05-09");
   });
 
 });

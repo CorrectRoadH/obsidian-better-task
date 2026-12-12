@@ -34,3 +34,11 @@ export function summarizeAreaTasks(tasks: ReadonlyArray<{
   return { count: tasks.length, estimate, actual, hasDone,
     percent: pairedEstimate > 0 ? Math.round(pairedActual / pairedEstimate * 100) : null };
 }
+
+// @concord-code
+// @concord-implements docs/feature/task-board/README.md
+export function deadlineRisk(status: string, remaining: number): "overdue" | "soon" | null {
+  if (status !== "todo") return null;
+  if (remaining < 0) return "overdue";
+  return remaining <= 3 ? "soon" : null;
+}

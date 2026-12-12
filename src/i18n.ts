@@ -54,6 +54,10 @@ const EN = {
 
   // Toolbar
   "toolbar.today": "Today",
+  "toolbar.prevWeek": "Previous week",
+  "toolbar.nextWeek": "Next week",
+  "toolbar.prevMonth": "Previous month",
+  "toolbar.nextMonth": "Next month",
   "toolbar.weekNo": "W{n}",
   "toolbar.monthNo": "M{n}",
   "toolbar.add": "+ Add",
@@ -250,6 +254,10 @@ const EN = {
   "status.openTooltip": "Click to open Task Center",
 
   // task #43: est/act metadata badges on every card.
+  "meta.overdue": "Overdue",
+  "meta.soon": "Due soon",
+  "meta.due": "Due",
+  "meta.scheduled": "Scheduled",
   "meta.est": "est {dur}",
   "meta.act": "act {dur}",
 
@@ -572,6 +580,10 @@ const ZH: Partial<typeof EN> = {
   "tab.dropped": "已放弃",
 
   "toolbar.today": "今天",
+  "toolbar.prevWeek": "上一周",
+  "toolbar.nextWeek": "下一周",
+  "toolbar.prevMonth": "上一月",
+  "toolbar.nextMonth": "下一月",
   "toolbar.weekNo": "第{n}周",
   "toolbar.monthNo": "{n}月",
   "toolbar.add": "+ 新建",
@@ -740,6 +752,10 @@ const ZH: Partial<typeof EN> = {
   "status.openTooltip": "点击打开任务中心",
 
   // task #43: 卡片 est/act 标签
+  "meta.overdue": "逾期",
+  "meta.soon": "即将到期",
+  "meta.due": "截止",
+  "meta.scheduled": "计划",
   "meta.est": "预估 {dur}",
   "meta.act": "实际 {dur}",
 

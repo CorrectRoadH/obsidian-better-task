@@ -4,6 +4,16 @@
   align-items: center;
   margin-bottom: 8px;
 }
+.task-center-view .bt-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.task-center-view .bt-nav button svg {
+  width: 14px;
+  height: 14px;
+}
 .task-center-view .bt-nav button {
   padding: 2px 8px;
   font-size: var(--font-ui-small);
