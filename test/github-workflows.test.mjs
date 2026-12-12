@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile, access, mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { selectSpecs } from "../wdio-shards.mjs";
+import { readdir, readFile, access, mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -75,25 +76,52 @@ function assertLinuxObsidianE2eGate(workflow, filename) {
   );
 }
 
-test("ci workflow runs Obsidian e2e under Xvfb on ubuntu", async () => {
-  const workflow = await readWorkflow("ci.yml");
-  assertLinuxObsidianE2eGate(workflow, "ci.yml");
-});
-
-test("release workflow runs Obsidian e2e under Xvfb on ubuntu", async () => {
-  const workflow = await readWorkflow("release.yml");
-  assertLinuxObsidianE2eGate(workflow, "release.yml");
-});
-
 test("US-602a: CI and tag preflight both run saved settings compatibility checks", async () => {
   const pkg = JSON.parse(await readFile("package.json", "utf8"));
   assert.ok(pkg.scripts["test:unit"].split(/\s+/).includes("test/main-lifecycle.test.mjs"));
   const release = await readWorkflow("release.yml");
   const [preflight, publish] = release.split("\n  release:");
   assert.match(publish, /^    needs: preflight$/m);
-  for (const gate of [await readWorkflow("ci.yml"), preflight]) {
-    assert.match(gate, /^        run: pnpm run test:unit$/m);
-    assert.doesNotMatch(gate, /libgdk-pixbuf2\.0-0/);
+  for (const caller of [await readWorkflow("ci.yml"), preflight]) {
+    assert.ok(caller.includes("uses: ./.github/workflows/preflight.yml"));
+  }
+  const gate = await readWorkflow("preflight.yml");
+  assertLinuxObsidianE2eGate(gate, "preflight.yml");
+  assert.doesNotMatch(gate, /libgdk-pixbuf2\.0-0|--spec|continue-on-error/);
+  assert.ok(gate.includes('script: [typecheck, lint, "test:unit"]'));
+  assert.ok(gate.includes("pnpm run ${{ matrix.script }}"));
+  assert.ok(gate.includes("pnpm run test:e2e:ci"));
+});
+
+test("US-602b: the parallel gate covers each spec once with isolated workers", async () => {
+  const gate = await readWorkflow("preflight.yml");
+  assert.ok(gate.includes('WDIO_MAX_INSTANCES: "1"'));
+  assert.ok(gate.includes("WDIO_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}"));
+  const ids = JSON.parse(gate.match(/shard: (\[.*\])/)[1]);
+  assert.ok(ids.length > 1);
+  const groups = ids.map(id => selectSpecs(id + "/" + ids.length));
+  assert.ok(groups.every(group => group.length));
+  const root = "./test/e2e/specs";
+  const expected = (await readdir(root, { recursive: true }))
+    .filter(name => name.endsWith(".e2e.ts"))
+    .map(name => root + "/" + name);
+  assert.deepEqual(groups.flat().sort(), expected.sort());
+  assert.deepEqual(selectSpecs(), [root + "/**/*.e2e.ts"]);
+  for (const bad of ["", "0/2", "3/2", "1/99999", "1/x"]) {
+    assert.throws(() => selectSpecs(bad), /WDIO_SHARD/);
+  }
+});
+
+test("US-602b: future nested specs join the gate without timing hints", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "task-center-shards-"));
+  try {
+    await mkdir(join(dir, "nested"));
+    const names = ["new.e2e.ts", "nested/new.e2e.ts", "nested/extra.e2e.ts"];
+    for (const name of [...names, "_helper.ts"]) await writeFile(join(dir, name), "");
+    const all = ["1/2", "2/2"].flatMap(id => selectSpecs(id, dir));
+    assert.deepEqual(all.sort(), names.map(name => join(dir, name)).sort());
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });
 

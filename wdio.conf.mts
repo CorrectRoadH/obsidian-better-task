@@ -1,3 +1,4 @@
+import { selectSpecs } from "./wdio-shards.mjs";
 import * as path from "path";
 import dns from "node:dns";
 import { parseObsidianVersions, obsidianBetaAvailable } from "wdio-obsidian-service";
@@ -6,6 +7,8 @@ import { assertE2eRunsOnlyInCi } from "./wdio-local-guard.mts";
 import { pickWdioVersions } from "./wdio-versions.mts";
 
 assertE2eRunsOnlyInCi(env, platform);
+const specs = selectSpecs(env.WDIO_SHARD);
+if (env.WDIO_SHARD) console.log("WDIO shard", env.WDIO_SHARD, specs);
 
 // The remote BYOI gate pod resolves AAAA records but has no IPv6 route, so an
 // IPv6-first connect wastes the first attempt on ENETUNREACH. Prefer IPv4 for
@@ -29,7 +32,7 @@ export const config: WebdriverIO.Config = {
   runner: "local",
   framework: "mocha",
 
-  specs: ["./test/e2e/specs/**/*.e2e.ts"],
+  specs,
 
   // task #48 (0.3.x): default to 1 worker. The service copies the vault per
   // worker (`reloadObsidian` default `copy: true`), so vault FILES are already

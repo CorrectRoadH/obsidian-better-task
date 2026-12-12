@@ -1,6 +1,6 @@
 # CI Test Matrix
 
-Date: 2026-06-25
+Date: 2026-12-12
 
 This document records the current test policy. As of 2026-06-25 the policy
 changed: **the e2e gate runs the FULL spec suite, not a hand-picked whitelist.**
@@ -16,6 +16,16 @@ contamination and environment fragility that the old 7-spec whitelist hid. The
 backlog below tracks what must be driven to green; until it is, the gate can be
 red for reasons unrelated to the change under test, so read the failure bucket
 before assuming your diff broke something.
+
+## Parallel preflight (US-602b)
+
+CI and tag releases call the same workflow. Typecheck, lint, unit and eight
+E2E jobs can start together. Each E2E runner has its own display and vault,
+with one WDIO worker. The slowest spec took about 17 seconds including startup
+in run 48927774483, close to one eighth of the 132-second suite.
+`WDIO_SHARD=i/n` selects one deterministic partition. Timing hints only
+affect placement. New files get a default weight. Without this variable
+Crabbox still runs the complete suite in one invocation.
 
 ## Current Matrix
 
