@@ -15,3 +15,9 @@ external:
   command: .crabbox/external-lease-provider.mjs
   idempotentLeaseId: true
   workRoot: /workspace/crabbox
+
+# US-602: pre-push tests the local snapshot before origin can serve HEAD.
+# No gate step needs Git history. Keep the isolated lease and sync files only.
+sync:
+  gitSeed: false
+  gitSeedSource: origin
