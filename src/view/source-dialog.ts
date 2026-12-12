@@ -4,6 +4,7 @@ import { t as tr } from "../i18n";
 import { markdownSourceOpenState } from "./source-open-state";
 
 type SourceEditOptions = {
+  wide?: boolean;
   onSave?: () => void | Promise<void>;
 };
 
@@ -87,6 +88,7 @@ export async function openTaskSourceEditShell(
 
   const overlay = activeDocument.body.createDiv({ cls: "task-center-source-edit-overlay" }) as SourceEditShellElement;
   overlay.dataset.sourceEditShell = "true";
+  overlay.dataset.wide = String(!!opts.wide);
   overlay.dataset.sourceEditTaskId = task.id;
   overlay.dataset.sourceEditEditor = "obsidian-markdown-view";
 

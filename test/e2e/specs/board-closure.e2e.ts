@@ -36,7 +36,6 @@ describe("Board closure regressions", () => {
   });
 
   // @use-case docs/feature/task-board/use-case/customize.md#layout
-  // @use-case docs/feature/task-board/use-case/customize.md#dsl
   it("US-109p12: visual and DSL edits share a draft, invalid code cannot replace it", async () => {
     await fixture();
     await $('[data-action="edit-current-view-dsl"]').click();
@@ -58,6 +57,8 @@ describe("Board closure regressions", () => {
     });
     await expect($(".bt-query-editor-dsl-apply")).not.toBeEnabled();
     await $(".tc-template-list:last-child button:first-child").click();
+    await $('[data-template="design.plan"]').click();
+    await expect($(".tc-map-col [data-preview-area='1']")).toExist();
     await $('[data-template="design.split"]').click();
     await expect($(".tc-map-row [data-preview-area='1']")).toExist();
     await mkdir("test/e2e/screenshots", { recursive: true });
@@ -253,6 +254,34 @@ describe("Board closure regressions", () => {
     expect(result.restoredSchedule).toBe(result.before);
     expect(result.dropped).toContain("[-]");
     expect(result.restoredDrop).toBe(result.before);
+  });
+
+  it("US-417: composing skips submission and repeated Enter creates one undoable daily line", async () => {
+    await fixture();
+    await browser.executeObsidian(async ({ app }) => {
+      const dn = (app as any).internalPlugins.plugins["daily-notes"];
+      if (!dn.enabled) await dn.enable();
+      dn.instance.options.folder = "Daily";
+      dn.instance.options.format = "YYYY-MM-DD";
+      if (!app.vault.getAbstractFileByPath("Daily")) await app.vault.createFolder("Daily");
+    });
+    await $(".tc-capture input").setValue("closure inline entry");
+    const composing = await browser.execute(() => {
+      const input = document.querySelector<HTMLInputElement>(".tc-capture input")!;
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }));
+      const untouched = !input.readOnly && input.value === "closure inline entry";
+      for (let i = 0; i < 2; i++) input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      return untouched;
+    });
+    expect(composing).toBe(true);
+    await expect($(".tc-capture input")).toHaveValue("");
+    const written = await browser.executeObsidian(async ({ app }) => {
+      const view = app.workspace.getLeavesOfType("task-center-board")[0].view as any;
+      const files = app.vault.getMarkdownFiles().filter(f => f.path.startsWith("Daily/"));
+      const text = (await Promise.all(files.map(f => app.vault.read(f)))).join("\n");
+      return [view.undoStack.size(), text.split("closure inline entry").length - 1];
+    });
+    expect(written).toEqual([1, 1]);
   });
 
   it("US-128: Quick Add records only its board-created line for undo", async () => {

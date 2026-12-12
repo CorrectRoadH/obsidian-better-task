@@ -23,6 +23,7 @@ export async function openSourceEditShell(v: TaskCenterView, task: ParsedTask): 
     return;
   }
   await openTaskSourceEditShell(v.app, v.leaf, task, {
+    wide: v.contentEl.dataset.paneLayout === "wide",
     onSave: async () => {
       await v.waitForCacheUpdate([task.path], 2000);
       await v.reloadTasks();

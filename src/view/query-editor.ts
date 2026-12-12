@@ -142,8 +142,9 @@ export class QueryEditorView {
       cls: "bt-query-editor-section-title",
       text: `${tr("savedViews.layout")} · ${tr("savedViews.layoutSummary", { count: areaCount, dir: rootDir })}`,
     });
+    const mobileLayout = this.v.contentEl.dataset.mobileLayout === "true";
     const map = layoutSection.createDiv({ cls: "tc-layout-map" });
-    drawLayout(map, layout, index => this.reRenderInPlace(parent, rerender, () => {
+    if (!mobileLayout) drawLayout(map, layout, index => this.reRenderInPlace(parent, rerender, () => {
       this.scope = "area";
       this.areaIndex = index;
       this.areaTab = "filter";
@@ -151,7 +152,6 @@ export class QueryEditorView {
     const tree = layoutSection.createDiv({ cls: "bt-layout-tree" });
     // US-117g: 移动端不画布局（布局是桌面能力）。窄屏下布局小节退化为只读区域列表——
     // 列出各区域、整行可点进入该区域的 Area 面板改过滤；不渲染可编辑布局树与「＋添加区域」。
-    const mobileLayout = this.v.contentEl.dataset.mobileLayout === "true";
     if (mobileLayout) {
       tree.addClass("bt-layout-area-list");
       collectAreas(layout).forEach((area, areaIndex) => {
@@ -192,6 +192,7 @@ export class QueryEditorView {
 
     const codePanel = parent.createDiv({ cls: "tc-design-code" });
     const show = (editing: boolean) => {
+      toolbar.hidden = editing;
       visualPanel.hidden = editing;
       codePanel.hidden = !editing;
       visual.setAttr("aria-pressed", String(!editing));
@@ -199,8 +200,6 @@ export class QueryEditorView {
       if (editing && !codePanel.childElementCount) {
         this.renderDslTab(codePanel, rerender, pending => {
           visual.disabled = pending;
-          toolbar.inert = pending;
-          toolbar.toggleClass("tc-locked", pending);
         });
       }
       if (!editing) codePanel.empty();
@@ -487,11 +486,15 @@ export class QueryEditorView {
     const reset = actions.createEl("button", { text: tr("design.reset") });
     const format = actions.createEl("button", { text: tr("design.format") });
     const apply = actions.createEl("button", { text: tr("design.apply"), cls: "bt-query-editor-dsl-apply mod-cta" });
+    let chosen: HTMLButtonElement | null = null;
     const validate = () => {
       const pending = input.value !== dslText;
       lock(pending);
       reset.disabled = !pending;
-      gallery.querySelectorAll("button").forEach(btn => { btn.disabled = pending; });
+      gallery.querySelectorAll("button").forEach(btn => {
+        btn.disabled = pending && !chosen;
+        btn.setAttr("aria-pressed", String(btn === chosen));
+      });
       try {
         const draft = parseLayoutDraft(input.value, active);
         drawLayout(preview, draft.view.layout);
@@ -514,16 +517,17 @@ export class QueryEditorView {
       const btn = gallery.createEl("button", { text: tr(label) });
       btn.dataset.template = label;
       btn.addEventListener("click", () => {
+        chosen = btn;
         input.value = stringifyQueryPreset({ ...snapshot, view: { layout } });
         validate();
       });
     }
-    reset.addEventListener("click", () => { input.value = dslText; validate(); });
+    reset.addEventListener("click", () => { chosen = null; input.value = dslText; validate(); });
     format.addEventListener("click", () => {
       if (validate()) input.value = JSON.stringify(JSON.parse(input.value), null, 2);
       validate();
     });
-    input.addEventListener("input", validate);
+    input.addEventListener("input", () => { chosen = null; validate(); });
     input.addEventListener("keydown", event => {
       if (event.isComposing || event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
       event.preventDefault();
