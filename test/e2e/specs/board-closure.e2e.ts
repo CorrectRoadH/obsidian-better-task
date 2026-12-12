@@ -70,7 +70,18 @@ describe("Board closure regressions", () => {
         grip.dispatchEvent(event("dragend"));
       });
       await expect($('[data-layout-index="1"] .bt-area-head-title')).toHaveText("My focus");
-      await browser.execute(() => document.querySelector<HTMLElement>(".task-center-view")?.style.removeProperty("width"));
+      await browser.executeObsidian(({ app }) => {
+        const v = app.workspace.getLeavesOfType("task-center-board")[0].view as any;
+        v.contentEl.style.width = "560px";
+        v.render();
+      });
+      await browser.waitUntil(() => browser.execute(() => {
+        const [first, second] = document.querySelectorAll(".tc-arranging .bt-stack-row > .bt-area");
+        const cards = first.querySelectorAll(".bt-card");
+        const bottom = cards[cards.length - 1].getBoundingClientRect().bottom;
+        return bottom <= second.getBoundingClientRect().top &&
+          second.getBoundingClientRect().bottom <= document.querySelector(".tc-add-area")!.getBoundingClientRect().top;
+      }), { timeoutMsg: "Stacked areas and Add area must not overlap" });
       await mkdir("test/e2e/screenshots", { recursive: true });
       await browser.saveScreenshot("test/e2e/screenshots/layout-direct.png");
       await $('[data-action="open-layout-code"]').click();

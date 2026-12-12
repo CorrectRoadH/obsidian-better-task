@@ -178,6 +178,11 @@
 .task-center-view:not([data-mobile-layout="true"])[data-pane-layout="narrow"] .bt-stack-row {
   flex-direction: column;
 }
+/* Stacked panes size by content. Horizontal weights must not collapse card rows. */
+.task-center-view[data-mobile-layout="false"]:is([data-pane-layout="compact"], [data-pane-layout="narrow"]) .bt-stack-row > :is(.bt-area, .bt-stack) {
+  flex-basis: auto;
+  flex-shrink: 0;
+}
 .task-center-view:not([data-mobile-layout="true"])[data-pane-layout="compact"] .bt-stack-row.bt-row-has-head > .bt-area:not(.bt-has-head),
 .task-center-view:not([data-mobile-layout="true"])[data-pane-layout="narrow"] .bt-stack-row.bt-row-has-head > .bt-area:not(.bt-has-head) {
   margin-top: 0;
