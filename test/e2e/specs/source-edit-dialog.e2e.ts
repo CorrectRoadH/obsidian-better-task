@@ -86,8 +86,12 @@ async function openBoardWithTask(path = "Tasks/Inbox.md", line = "- [ ] Source e
     ),
     { timeout: 3000, interval: 100, timeoutMsg: "Week tab did not become active" },
   );
-  const card = $(`.task-center-view [data-task-id="${path}:L2"] .bt-card-meta`);
-  await card.waitForExist({ timeout: 5000 });
+  // The week can mount while the new leaf is still hidden. Wait for the
+  // active pane and bring its day column into view before real pointer input.
+  const card = $(`.workspace-leaf.mod-active .task-center-view [data-task-id="${path}:L2"] .bt-card-meta`);
+  await card.waitForDisplayed({ timeout: 5000 });
+  await card.scrollIntoView({ block: "center", inline: "center" });
+  await card.waitForClickable({ timeout: 5000 });
   return { card, taskId: `${path}:L2` };
 }
 

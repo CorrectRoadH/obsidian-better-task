@@ -45,8 +45,11 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Install Xvfb + Electron Linux deps
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
+          # Electron needs only Ubuntu packages. Ignore third-party feeds
+          # on hosted images and leave already installed libraries in place.
+          sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${sources[@]}" update
+          sudo apt-get "${sources[@]}" install -y --no-upgrade \
             xvfb \
             xauth \
             xdg-utils \
