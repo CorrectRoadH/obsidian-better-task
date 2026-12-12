@@ -1493,3 +1493,7 @@ CI 额外建议检查：
 - [ ] Enter 提交守卫 IME composition。
 - [ ] 所有写路径走 `vault.process`。
 - [ ] 读路径走 TaskCache，不直接扫 vault。
+
+### 工作台呈现（US-416）
+
+[工作台契约](docs/feature/task-board/README.md)沿用现有视图投影。presentation 根据状态与相差天数决定截止提示，卡片从同一结果生成文字和样式。原生按钮接管空格和回车，点击仍交给 toggleDone。设置样式只作用于插件设置内容。无需迁移笔记、视图或 CLI 参数。
