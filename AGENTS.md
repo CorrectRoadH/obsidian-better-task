@@ -35,46 +35,17 @@
 
 ## 项目命令
 
-这些命令描述项目本身的检查入口。完成开发后的默认验证不要直接在本地开发机跑，而是通过 Crabbox/provider 在远端测试环境执行。
-
 - 开发：`pnpm dev`
 - 构建：`pnpm build`
 - 单测：`pnpm test`
-- e2e：`pnpm e2e`
 
 ## 远端测试
 
-完成开发后，只用 Crabbox/provider 在远端测试环境跑正式 gate；本地开发机只负责编辑代码和发起远端命令。
+GitHub Actions 是正式检查入口。推送到 main 或提交 PR 后，核对对应提交的 CI 结果。发布标签会独立调用同一份 `.github/workflows/preflight.yml`，所有检查通过后才构建发布资产。
 
-本仓库的正式远端 gate 是 Bring Your Own Infrastructure 形态：内网 k3s/containerd 宿主作为 devbox 宿主，通过 Crabbox `external` lifecycle 创建/释放独立 Pod lease。每个 gate 拿到唯一 lease id → 新建一个带 SSH 的唯一 Pod，Crabbox 通过 SSH ProxyCommand 同步 checkout、执行命令、回传日志和结果，结束后释放对应 Pod；多个 agent 并行时各自一个 Pod，互不踩踏。不要把它当成 Blacksmith Testbox，也不要退回到单工作目录 Static SSH gate。
+类型检查、Lint、单测和全部 E2E 分片并行运行。每个 E2E 分片构建插件并在隔离的 Ubuntu runner 上使用一个 WDIO worker。覆盖范围见 `docs/ci-test-matrix.md`。
 
-box 生命周期（`external.command` 指向本机 adapter、`idempotentLeaseId`、`workRoot`）声明在 committed 的 `.crabbox.yaml` 里，所以 `crabbox run` 不再带任何 per-run lifecycle flag。真正内网的值——宿主主机名、k3s namespace、镜像——不写入 git：由 gitignored 的 `.crabbox/external-lease-provider.mjs` 从 `.crabbox/remote-test.env` 的环境变量读取。需要远端运行时，只从 gitignore 内的本地配置读取 gate 命令并执行。
-
-推荐把私有命令放在 `.crabbox/remote-test.env`，该文件只保存本机可用的最小环境变量：
-
-```bash
-CRABBOX_TEST_PREPARE='...' # 没有前置连接需求时可为空
-CRABBOX_TEST_GATE='crabbox run --shell '\''...gate 命令...'\'''  # provider/target/lifecycle 都来自 .crabbox.yaml
-```
-
-在远端跑正式 gate 只有一条路径：
-
-```bash
-pnpm run test:remote
-```
-
-`CRABBOX_TEST_GATE` 走 Crabbox `external` BYOI 路径，形态为 `crabbox run --shell '...'`——provider / target / external lifecycle 都来自 `.crabbox.yaml`，gate 里不重复这些 flag。`.crabbox.yaml` 声明公开的 provider / target 和指向本机 adapter 的 external lifecycle（中性路径、workRoot、idempotency），不保存内网地址（主机名 / namespace / 镜像留在 gitignored adapter + env）。
-
-正式 gate 至少包含：
-
-- `pnpm install --frozen-lockfile`
-- `pnpm run typecheck`
-- `pnpm run lint`
-- `pnpm run test:unit`
-- `pnpm run build`
-- `CI=true GITHUB_ACTIONS=true OBSIDIAN_VERSIONS=latest/latest WDIO_MAX_INSTANCES=1 pnpm run test:e2e:ci`
-
-`pnpm e2e` 是全量历史 e2e，不等同于正式 gate；其中包含不稳定或暂未纳入 CI 白名单的 specs。判断发布/PR 是否可过时，以 `docs/ci-test-matrix.md` 和上面的正式 gate 为准。
+本地不运行全量构建、测试或 Obsidian E2E，不伪造 GitHub Actions 环境变量绕过保护。安装依赖不接管开发者的 Git hooks。
 
 ## 工作流
 

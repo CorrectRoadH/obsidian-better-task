@@ -1460,7 +1460,7 @@ E2E 等待 cache 刷新时使用 `data-test-cache-version`，不使用固定 sle
 - pre-flight gate：typecheck、lint、unit test、e2e。
 - US-602a：test:unit 用随仓库提交的历史 JSON 驱动插件 loadSettings、saveSettings 和 CLI。样本以对应发布标签的内置视图和设置为基础，加入合成的用户修改，不读取个人库，不依赖 Git 历史。新增持久化格式时追加升级样本，保留旧样本。只有明确记录的字段退役可改变预期。真实 Obsidian 测试另行核对重启和查询投影。
 - US-602b：CI 和 Release 调用同一个 preflight。类型检查、lint、单测与 8 个独立 Ubuntu 分片同时调度。按历史耗时从长到短分配到当前负载最小的分片，每台机器只启动一个 WDIO worker。未指定分片时保留全量 glob。仅普通 CI 取消同一分支或 PR 的旧运行。
-- 本地 pre-push 通过 `pnpm run test:remote` 发起 Crabbox 正式 gate，不依赖本地 `node_modules`。远端配置缺失、前置连接失败或 gate 失败均阻止推送，不静默跳过检查。
+- 安装依赖不修改 Git hooks。推送后由 GitHub Actions 检查已提交的快照。标签发布独立运行同一份预检，全部通过才允许发布。
 - 每次发版更新 `versions.json`。
 - Release body 从 PR / issue 标题按 conventional 前缀分组生成，可手动覆写。
 - Release asset 挂 `main.js`、`manifest.json`、`styles.css`；禁止 build 产物 commit 回 main。

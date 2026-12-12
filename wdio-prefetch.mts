@@ -1,18 +1,8 @@
 // Pre-warm the Obsidian asset cache before `wdio run` so the e2e gate never
 // dies on a single un-retried network blip.
 //
-// Root cause (remote BYOI gate pod):
-//   The formal gate runs inside an internal k3s pod whose IPv4 egress to
-//   GitHub/Fastly (raw.githubusercontent.com) and the npm registry suffers
-//   *intermittent* TLS-handshake-phase RSTs ("Client network socket
-//   disconnected before secure TLS connection was established", ECONNRESET), and
-//   the pod resolves AAAA records but has no IPv6 route (an IPv6-first connect
-//   wastes the first attempt on ENETUNREACH). `pnpm install` survives because
-//   pnpm retries; the e2e step did NOT, because the very first thing
-//   wdio.conf.mts does at config-load is a single, un-retried
-//   `obsidianBetaAvailable -> getVersions -> cachedFetch` against
-//   raw.githubusercontent.com. One unlucky RST there killed the whole gate at
-//   config-load time, before any spec ran.
+// Loading wdio.conf.mts can fetch version metadata from raw.githubusercontent.com
+// without retries. A transient connection reset would stop every spec in the shard.
 //
 // Fix: run this prefetch first, IPv4-first and with retry/backoff. It writes a
 // fresh `obsidian-versions.json` into `.obsidian-cache` (the same cacheDir

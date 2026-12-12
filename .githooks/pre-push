@@ -1,8 +1,0 @@
-#!/bin/sh
-# US-602: validation runs on the isolated Crabbox provider, never on the
-# developer machine. Missing configuration or a failed gate blocks the push.
-set -eu
-
-echo "[pre-push] Crabbox remote gate (pnpm run test:remote)…"
-pnpm run test:remote
-echo "[pre-push] remote gate passed ✓"

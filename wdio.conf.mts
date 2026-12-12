@@ -10,11 +10,7 @@ assertE2eRunsOnlyInCi(env, platform);
 const specs = selectSpecs(env.WDIO_SHARD);
 if (env.WDIO_SHARD) console.log("WDIO shard", env.WDIO_SHARD, specs);
 
-// The remote BYOI gate pod resolves AAAA records but has no IPv6 route, so an
-// IPv6-first connect wastes the first attempt on ENETUNREACH. Prefer IPv4 for
-// the load-time `obsidianBetaAvailable -> getVersions` fetch below (and any
-// child). The metadata cache is pre-warmed by `e2e:prefetch`, so this fetch
-// normally hits the on-disk cache; IPv4-first just removes one failure surface.
+// Prefer IPv4 on runners that resolve AAAA records without an IPv6 route.
 dns.setDefaultResultOrder("ipv4first");
 
 const cacheDir = path.resolve(".obsidian-cache");

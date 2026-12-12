@@ -25,7 +25,8 @@ with one WDIO worker. The slowest spec took about 17 seconds including startup
 in run 48927774483, close to one eighth of the 132-second suite.
 `WDIO_SHARD=i/n` selects one deterministic partition. Timing hints only
 affect placement. New files get a default weight. Without this variable
-Crabbox still runs the complete suite in one invocation.
+WDIO selects the full suite. Pushes require no local test hook. Check the
+CI run for the pushed commit. Tag releases independently repeat preflight.
 
 ## Current Matrix
 
