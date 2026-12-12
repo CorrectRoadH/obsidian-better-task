@@ -303,6 +303,14 @@ describe("US-109x/z2 area filter model", function () {
 
     await browser.executeObsidianCommand("task-center:open");
     await forFlush();
+    // A fresh runner may open wide enough to use the vertical rail. This
+    // journey exercises the horizontal strip. The next reset detaches this leaf.
+    await browser.executeObsidian(({ app }) => {
+      const view = app.workspace.getLeavesOfType("task-center-board")[0].view as any;
+      view.contentEl.style.width = "800px";
+      view.render();
+    });
+    await expect($(".task-center-view")).toHaveAttribute("data-pane-layout", "compact");
     await $('[data-tab-id="__overflow__"]').waitForExist({ timeout: 5000 });
 
     // 1. Click 更多 → an in-place dropdown appears anchored under the button,
