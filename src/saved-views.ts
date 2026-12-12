@@ -602,7 +602,10 @@ export function parseQueryDsl(
   text: string,
   existing: Partial<Pick<QueryPreset, "id" | "name" | "builtin" | "hidden">> = {},
 ): QueryPreset {
-  const raw = parseDslRoot(text);
+  return parseQueryObject(parseDslRoot(text), existing);
+}
+
+function parseQueryObject(raw: Record<string, unknown>, existing: Partial<QueryPreset>, requireLayout = false): QueryPreset {
   const base = "query" in raw && isRecord(raw.query) ? raw.query : raw;
 
   // US-217a: CLI / GUI DSL input must not accept pre-1.0 DSL emitted by old
@@ -613,6 +616,9 @@ export function parseQueryDsl(
     throw new Error(tr("dsl.legacy"));
   }
 
+  if (requireLayout && (!isRecord(base.view) || !isRecord(base.view.layout))) {
+    throw new Error(tr("dsl.object", { path: "view.layout" }));
+  }
   const name = stringOrFallback(base.name, existing.name ?? "");
   if (!name.trim()) {
     throw new Error(tr("dsl.name"));
@@ -641,7 +647,7 @@ export function parseQueryDsl(
 // @concord-code
 // @concord-implements docs/feature/task-board/use-case/customize.md#dsl
 export function parseLayoutDraft(text: string, active: QueryPreset): QueryPreset {
-  const { view } = parseQueryDsl(text, active);
+  const { view } = parseQueryObject(parseDslRoot(text), active, true);
   return normalizeQueryPreset({ ...active, view });
 }
 

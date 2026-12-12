@@ -105,3 +105,4 @@
   .tc-arranging .tc-layout-tools, .dragging-active .tc-schedule-strip.is-needed,
   .dragging-active .tc-planning-row .bt-area-drop { animation: tc-enter 120ms ease-out; }
 }
+.tc-design-fields label[hidden] { display: none; }

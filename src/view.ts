@@ -1611,7 +1611,7 @@ export class TaskCenterView extends ItemView {
       const defaults: Record<string, string> = {
         overdue: "Overdue", today: "Today", "unscheduled-rec": "Unscheduled", "unscheduled-tray": "Unscheduled",
       };
-      if (key && (!fallback || fallback === defaults[id])) return tr(key as Parameters<typeof tr>[0]);
+      if (typeof key === "string" && (!fallback || fallback === defaults[id])) return tr(key as Parameters<typeof tr>[0]);
     }
     return fallback ?? "";
   }

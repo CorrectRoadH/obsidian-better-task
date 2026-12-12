@@ -131,6 +131,9 @@ describe("Board closure regressions", () => {
     await $('button[data-preview-area="0"]').click();
     await $('[data-area-tab="appearance"]').click();
     await browser.execute(() => {
+      const select = document.querySelector<HTMLSelectElement>('[data-design-field="design.drop"]')!;
+      select.value = "tomorrow";
+      select.dispatchEvent(new Event("change"));
       const limit = document.querySelector<HTMLInputElement>('[data-design-field="limit"]')!;
       limit.value = "4";
       limit.dispatchEvent(new Event("change"));
@@ -138,7 +141,9 @@ describe("Board closure regressions", () => {
     await $('[data-action="back-to-tab"]').click();
     await $('[data-action="show-dsl"]').click();
     const input = $("[data-query-dsl-input]");
-    expect(JSON.parse(await input.getValue()).view.layout.children[0].limit).toBe(4);
+    const first = JSON.parse(await input.getValue()).view.layout.children[0];
+    expect(first.limit).toBe(4);
+    expect(first.onDrop).toEqual({ setScheduled: "tomorrow" });
     await browser.execute(() => {
       const el = document.querySelector<HTMLTextAreaElement>("[data-query-dsl-input]")!;
       el.value = "{";

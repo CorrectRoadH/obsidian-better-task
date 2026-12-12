@@ -144,7 +144,7 @@ export class QueryEditorView {
     });
     const mobileLayout = this.v.contentEl.dataset.mobileLayout === "true";
     const map = layoutSection.createDiv({ cls: "tc-layout-map" });
-    if (!mobileLayout) drawLayout(map, layout, index => this.reRenderInPlace(parent, rerender, () => {
+    if (!mobileLayout) drawLayout(map, layout, area => this.v.localizeBuiltinTitle(area.id, area.title), index => this.reRenderInPlace(parent, rerender, () => {
       this.scope = "area";
       this.areaIndex = index;
       this.areaTab = "filter";
@@ -492,7 +492,7 @@ export class QueryEditorView {
       });
       try {
         const draft = parseLayoutDraft(input.value, active);
-        drawLayout(preview, draft.view.layout);
+        drawLayout(preview, draft.view.layout, area => this.v.localizeBuiltinTitle(area.id, area.title));
         status.setText(tr("savedViews.dslValid"));
         status.removeClass("bt-query-editor-dsl-error");
         input.setAttr("aria-invalid", "false");

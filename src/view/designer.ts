@@ -1,7 +1,8 @@
+import { isQueryDate } from "../query/schema";
 import { setIcon } from "obsidian";
 import { t as tr } from "../i18n";
 import { areaHandler } from "../areas";
-import { isStackNode, type LayoutNode, type AreaConfig } from "../types";
+import { isStackNode, type LayoutNode, type DropEffect, type AreaConfig } from "../types";
 
 type Label = Parameters<typeof tr>[0];
 
@@ -21,12 +22,13 @@ export function templates(): Array<[Label, LayoutNode]> {
 
 // @concord-code
 // @concord-implements docs/feature/task-board/use-case/customize.md#layout
-export function drawLayout(host: HTMLElement, layout: LayoutNode, edit?: (index: number) => void): void {
+export function drawLayout(host: HTMLElement, layout: LayoutNode, titleFor: (area: AreaConfig) => string, edit?: (index: number) => void): void {
   host.empty();
   let index = 0;
   function draw(parent: HTMLElement, node: LayoutNode): void {
     if (isStackNode(node)) {
       const group = parent.createDiv({ cls: `tc-map-group tc-map-${node.dir}` });
+      if (node.weight) group.style.flexGrow = String(node.weight);
       for (const child of node.children) draw(group, child);
       return;
     }
@@ -34,10 +36,11 @@ export function drawLayout(host: HTMLElement, layout: LayoutNode, edit?: (index:
     const handler = areaHandler(node.type);
     const label = tr(handler.labelKey as Label);
     const cell = edit ? parent.createEl("button") : parent.createDiv();
+    if (node.weight) cell.style.flexGrow = String(node.weight);
     cell.addClass("tc-map-cell");
     cell.dataset.previewArea = String(i);
     setIcon(cell.createSpan(), handler.icon);
-    cell.createSpan({ text: node.title || label });
+    cell.createSpan({ text: titleFor(node) || label });
     if (node.title) cell.createEl("small", { text: label });
     if (edit) cell.addEventListener("click", () => edit(i));
   }
@@ -64,6 +67,33 @@ export function renderAppearanceFields(host: HTMLElement, area: AreaConfig, chan
       ["", "design.default"], ["deadline_asc", "design.deadline"], ["scheduled_asc", "design.scheduled"],
       ["created_desc", "design.created"], ["priority_desc", "design.priority"], ["title_asc", "design.title"],
     ], value => change({ ...area, orderBy: value ? [value, ...(area.orderBy ?? []).slice(1).filter(k => k !== value)] : [] }));
+    const drop = area.onDrop;
+    const token = drop?.clearScheduled ? "clear" : drop?.setStatus ?? drop?.setScheduled ?? "";
+    const relative = ["today", "tomorrow", "next-week"];
+    const dateField = field("design.date");
+    const date = dateField.createEl("input", { type: "date" });
+    const custom = !!drop?.setScheduled && !relative.includes(drop.setScheduled);
+    date.value = custom ? token : "";
+    dateField.hidden = !custom;
+    select("design.drop", custom ? "date" : token, [
+      ["", "design.none"], ["clear", "design.clear"], ["today", "toolbar.today"],
+      ["tomorrow", "design.tomorrow"], ["next-week", "toolbar.nextWeek"], ["date", "design.date"],
+      ["done", "design.done"], ["dropped", "design.abandon"],
+    ], value => {
+      if (value === "date") {
+        dateField.hidden = false;
+        date.focus();
+        return;
+      }
+      const onDrop: DropEffect | undefined = value === "clear" ? { clearScheduled: true }
+        : value === "done" || value === "dropped" ? { setStatus: value }
+        : value ? { setScheduled: value } : undefined;
+      change({ ...area, onDrop });
+    });
+    fields.appendChild(dateField);
+    date.addEventListener("change", () => {
+      if (isQueryDate(date.value) && date.reportValidity()) change({ ...area, onDrop: { setScheduled: date.value } });
+    });
     const limit = field("design.limit").createEl("input", { type: "number" });
     limit.min = "1";
     limit.placeholder = tr("design.all");

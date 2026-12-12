@@ -828,7 +828,10 @@ test("US-109p12: importing a layout never imports a foreign tab identity", () =>
     view: { layout: { type: "list", limit: 9, orderBy: ["deadline_asc"], when: { search: "docs" } } } };
   const draft = parseLayoutDraft(JSON.stringify(foreign), active);
   assert.deepEqual(draft, normalizeQueryPreset({ ...active, view: foreign.view }));
-  assert.throws(() => parseLayoutDraft("{", active));
+  assert.deepEqual(parseLayoutDraft(JSON.stringify({ query: foreign }), active), draft);
+  for (const invalid of ["{", "{}", '{"view":{}}', '{"query":{"view":{"layout":null}}}']) {
+    assert.throws(() => parseLayoutDraft(invalid, active));
+  }
   assert.throws(() => parseLayoutDraft('{"view":{"layout":{"type":"typo"}}}', active));
   assert.equal(JSON.stringify(active), original);
   assert.deepEqual(active.view.layout.children.map(area => area.limit), [3, undefined, 3]);
